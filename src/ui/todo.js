@@ -11,7 +11,7 @@ function row(todo, now, armId) {
   const memo = todo.memo ? `<span class="memo">メモ：${esc(todo.memo)}</span>` : '';
   const armed = armId === todo.id;
   const del = `<button type="button" class="row-del${armed ? ' arm' : ''}" data-action="delete-todo" data-id="${esc(todo.id)}" aria-label="${esc(todo.text)}を${armed ? '消しますか' : '消す'}">${armed ? '消す？' : '消す'}</button>`;
-  return `<div class="row todo" data-row="${esc(todo.id)}"><div class="nm" data-action="edit-todo" data-id="${esc(todo.id)}">${esc(todo.text)}${dueHtml(todo, now)}${memo}</div>` +
+  return `<div class="row todo" data-row="${esc(todo.id)}" data-curl="todo"><div class="nm" data-action="edit-todo" data-id="${esc(todo.id)}">${esc(todo.text)}${dueHtml(todo, now)}${memo}</div>` +
     `${del}<button class="ck" data-action="check-todo" data-id="${esc(todo.id)}" aria-label="${esc(todo.text)}を済んだことにする"></button></div>`;
 }
 

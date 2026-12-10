@@ -60,3 +60,26 @@ export function shouldReturnHome(hiddenAt, now) {
 export function showRegularTab(state) {
   return state?.settings?.showRegularTab === true;
 }
+
+/**
+ * 下のタブのアイコン右上に出す件数。まだ済んでいないものだけを数える。
+ * - 買い物: リストに残っている品（チェックして買ったものは入れない）
+ * - やること: 今週・いつかのやること（済んだことは入れない）
+ * - メモ: 未整理のメモ
+ * 0件のタブは書かない。
+ */
+export function tabBadges(state) {
+  const g = todoGroups(state);
+  const out = {
+    list: (state?.items || []).length,
+    todo: g.week.length + g.someday.length,
+    memo: memoGroups(state).open.length,
+  };
+  for (const k of Object.keys(out)) if (!out[k]) delete out[k];
+  return out;
+}
+
+/** バッジの文字。100件以上は「99+」。 */
+export function badgeText(n) {
+  return n > 99 ? '99+' : String(n);
+}

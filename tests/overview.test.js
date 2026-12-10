@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { overviewData, longDate, shouldReturnHome, RETURN_HOME_MS, showRegularTab } from '../src/state/overview.js';
+import { overviewData, longDate, shouldReturnHome, RETURN_HOME_MS, showRegularTab, tabBadges, badgeText } from '../src/state/overview.js';
 import { renderOverview } from '../src/ui/overview.js';
 import { initialState, addItem, addRegular } from '../src/state/store.js';
 import { addTodo, checkTodo, addMemo, setMemoSorted } from '../src/state/notes.js';
@@ -97,5 +97,15 @@ describe('定期購入品のタブ', () => {
     expect(showRegularTab({ ...s, settings: { ...s.settings, showRegularTab: true } })).toBe(true);
     expect(showRegularTab(null)).toBe(false);
     expect(s.regulars).toHaveLength(1);
+  });
+});
+
+describe('下のタブの件数', () => {
+  it('まだ済んでいないものだけ数える。0件のタブは出さない', () => {
+    // 買い物3品、やること5件（済んだ1件は数えない）、未整理のメモ1件（整理済みは数えない）
+    expect(tabBadges(sample())).toEqual({ list: 3, todo: 5, memo: 1 });
+    expect(tabBadges(initialState())).toEqual({});
+    expect(badgeText(2)).toBe('2');
+    expect(badgeText(120)).toBe('99+');
   });
 });

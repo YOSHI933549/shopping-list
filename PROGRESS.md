@@ -6,6 +6,12 @@
 
 # PROGRESS
 
+## 2026-12-10 角をつまんでめくる削除と、タブの件数
+- 買い物・やること・メモの行（data-curl）で、右下の角をつまむように左へ引くとページのようにめくれる。折り目は元の角と指の位置の垂直二等分線。表の紙は行そのものを clip-path で切り、紙の裏と影は行に重ねた canvas に描く。幅の45%ほど引いて離すとめくり切り、高さを縮めてから消す（「元に戻す」は今までどおり5秒）。手前で離すと戻る。左への横向きの動きだけ受け取り、縦の動きはスクロールのまま（touch-action: pan-y）。「消す」2回押しも残した。
+- 計算は src/lib/pageCurl.js（テスト tests/pageCurl.test.js）、タッチと描画は src/ui/pageCurl.js。消す処理は main.js の deleteNow にまとめた。
+- 下のタブのアイコン右上に未完了の件数（tabBadges / badgeText、src/state/overview.js）。買い物・やること・メモだけ。0件は出さない。
+- この作業環境は node_modules と Chrome が無く、npm run check / e2e / shots は未実行。新しいテストと関係するテストは node の test で実行して通った。次に触る人は check・e2e・shots の確認をお願いします。
+
 ## 2026-12-10 起動を軽く
 - 起動のたびに文字の形（Klee One の ttf、2つで約17.6MB）を丸ごと読んでいたのを、文字の範囲ごとの woff2 30ファイルに分け、unicode-range で画面に出る文字の分だけ読むようにした。かな・英数字は約84KB、よく使う漢字は500字ずつ約13万バイト。見た目は同じ。
 - 元の ttf は fonts-src/（公開しない）、作り方は scripts/split-fonts.py。CSS は約108KB増えた（gzip 後は約49KB）。単体テスト 401 件。e2e と shots は Chrome が無く未実行。
