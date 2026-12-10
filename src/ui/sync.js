@@ -37,5 +37,5 @@ export function syncSection(cfg, ui) {
 <input class="field" id="sync-key" name="key" autocomplete="off" spellcheck="false" placeholder="合言葉" value="${esc(key)}" aria-label="合言葉">
 <input class="field" id="sync-url" name="url" type="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" aria-label="ウェブアプリのURL">
 <div class="btnrow" style="margin-top:0"><button class="btn red" type="submit">保存してためす</button></div></form>
-<p class="note">合言葉はこの端末とApps Scriptだけに置きます。データの書き出し（JSON）には入りません。</p></section>`;
+<p class="note">Apps Script の画面は、パソコンのブラウザで開きます（スマホのスプレッドシートアプリにはメニューがありません）。合言葉はこの端末とApps Scriptだけに置きます。忘れたときは、Apps Script の「プロジェクトの設定」のスクリプト プロパティで見られます。データの書き出し（JSON）には入りません。</p></section>`;
 }

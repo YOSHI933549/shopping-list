@@ -123,6 +123,7 @@ const ERRORS = {
   shape: '送った中身の形が違いました',
   network: 'つながりませんでした。電波のよいところで、また送ります',
   answer: 'シートから思った返事が来ませんでした。URLとデプロイの設定を確かめてください',
+  reach: 'シートの入り口に入れませんでした。URLをブラウザで開いて「同期用です」と出るか確かめてください。ログイン画面が出るときは、デプロイの「アクセスできるユーザー」を「全員」にして新バージョンで出し直してください',
 };
 export function syncErrorText(code) {
   return ERRORS[code] || ERRORS.answer;

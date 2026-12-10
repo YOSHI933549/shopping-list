@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as S from '../src/state/store.js';
 import * as N from '../src/state/notes.js';
 import {
-  SYNC_KEY, DEBOUNCE_MS, checkSyncUrl, checkSyncKey, makeSyncKey, buildPayload, readSyncConfig, createSyncer, readAnswer,
+  SYNC_KEY, DEBOUNCE_MS, checkSyncUrl, checkSyncKey, makeSyncKey, buildPayload, readSyncConfig, createSyncer, readAnswer, syncErrorText,
 } from '../src/lib/sheetSync.js';
 
 const URL_OK = 'https://script.google.com/macros/s/AKfycbx1234567890abcdefghijklmnop/exec';
@@ -182,5 +182,12 @@ describe('同期係', () => {
     const t = setup(() => answer({ ok: true }));
     t.syncer.setup(URL_OK, KEY_OK);
     expect(S.exportJSON(S.initialState())).not.toContain(KEY_OK);
+  });
+});
+
+describe('設定の案内', () => {
+  it('入り口に入れないときは、アクセスの設定を案内する', () => {
+    expect(syncErrorText('reach')).toContain('全員');
+    expect(syncErrorText('reach')).toContain('同期用です');
   });
 });
