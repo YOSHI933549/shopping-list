@@ -7,6 +7,7 @@ export const ICONS = {
   mic: '<rect x="12" y="4" width="8" height="15" rx="4"/><path d="M8 15a8 8 0 0 0 16 0M16 23v5M12 28h8"/>',
   pencil: '<path d="M6 26l2-7L21 6l5 5-13 13z"/><path d="M18 9l5 5"/>',
   repeat: '<path d="M7 12a9 9 0 0 1 16-3l2 2M25 6v5h-5M25 20a9 9 0 0 1-16 3l-2-2M7 26v-5h5"/>',
+  home: '<path d="M5 15L16 6l11 9"/><path d="M8 13v14h16V13"/><path d="M13 27v-7h6v7"/>',
   list: '<rect x="6" y="4" width="20" height="24" rx="2"/><path d="M11 11h10M11 16h10M11 21h6"/>',
   person: '<circle cx="16" cy="11" r="5"/><path d="M6 28c1-6 5-9 10-9s9 3 10 9"/>',
   check: '<path d="M8 16l5 5 11-11"/>',

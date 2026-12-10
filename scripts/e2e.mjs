@@ -130,7 +130,7 @@ try {
   assert.equal(await page.locator('[data-testid="store-list"] .brow').count(), 5);
   await page.locator('[data-store-row] >> text=未設定').locator('xpath=..').locator('button').count().then((c) => assert.equal(c, 0));
   await page.locator('[data-store-row]', { hasText: 'イオン' }).locator('text=削除').click();
-  await page.click('.tab >> text=買い物リスト');
+  await page.click('.tab[data-id="list"]');
   assert.match(await page.locator('.card').first().innerText(), /未設定/); ok('お店の追加・削除で品が未設定に移る');
 
   // エクスポート/インポート
@@ -144,7 +144,7 @@ try {
   await page.evaluate(() => localStorage.clear());
   await page.fill('#import-text', json);
   await page.click('[data-action="import-run"]');
-  await page.click('.tab >> text=買い物リスト');
+  await page.click('.tab[data-id="list"]');
   assert.ok(await page.locator('.row').count() >= 2); ok('書き出し・不正データ拒否・取り込み');
 
   // 値段メモ
@@ -155,7 +155,7 @@ try {
     await page.fill('#price-input', price);
     await page.click('.add-b');
   };
-  await page.click('.tab >> text=買い物リスト');
+  await page.click('.tab[data-id="list"]');
   await addWithPrice('マツキヨ', 'お茶', 'abc');
   assert.match(await page.locator('.toast').innerText(), /値段は0以上/);
   assert.equal(await page.locator('#add-input').inputValue(), 'お茶'); ok('不正な値段は追加されず入力が残る');
@@ -288,7 +288,7 @@ try {
   assert.equal(await page.locator('.row', { hasText: '食パン' }).count(), 1); ok('ずれていても保存でき、リストの食パンは残る');
 
   // 直した品名を覚え、次のレシートでは同じ店だけ自動で当たる
-  await page.click('.tab >> text=買い物リスト');
+  await page.click('.tab[data-id="list"]');
   await page.click('[data-action="open-add"]');
   await page.click('[data-testid="store-pills"] >> text=マツキヨ');
   await page.fill('#add-input', '牛乳');
@@ -516,7 +516,7 @@ try {
   assert.match(await page.locator('.toast').innerText(), /JSON として読めませんでした/);
   assert.equal((await readHist()).lines.length, merged.lines.length); ok('壊れた履歴ファイルは理由を出して断り、記録は増えない');
 
-  await page.click('.tab >> text=買い物リスト');
+  await page.click('.tab[data-id="list"]');
 
   // 削除: 品を1件（2回押し・元に戻す）→ チェック済み → リスト全部 → 購入履歴
   const victim = '候補を使わない品';

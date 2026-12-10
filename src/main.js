@@ -24,6 +24,7 @@ import { esc } from './ui/util.js';
 import * as N from './state/notes.js';
 import { renderTodo, todoAddSheetHtml, todoEditSheetHtml, doneSheetHtml, bucketPills, todoRecent } from './ui/todo.js';
 import { renderMemo } from './ui/memo.js';
+import { renderOverview } from './ui/overview.js';
 import { syncStatusText } from './ui/sync.js';
 import { createSyncer, makeSyncKey, syncErrorText } from './lib/sheetSync.js';
 
@@ -63,7 +64,7 @@ const UNDO_MS = 5000;
 let confirmAction = null;
 let undoTimer = null;
 
-const TABS = [['regular', 'repeat', '定期購入品'], ['list', 'list', '買い物リスト'], ['todo', 'todo', 'やること'], ['memo', 'note', 'メモ'], ['mypage', 'person', 'マイページ']];
+const TABS = [['home', 'home', '一覧'], ['regular', 'repeat', '定期購入品'], ['list', 'list', '買い物'], ['todo', 'todo', 'やること'], ['memo', 'note', 'メモ'], ['mypage', 'person', 'マイページ']];
 const DELETE_ACTIONS = new Set(['delete-item', 'delete-todo', 'delete-memo']);
 
 // スプレッドシートへの同期（つないでいるときだけ動く）。保存はこれまでどおり端末の中が先。
@@ -124,6 +125,7 @@ function render() {
   else if (ui.tab === 'regular') view.innerHTML = renderRegular(state, ui);
   else if (ui.tab === 'todo') view.innerHTML = renderTodo(state, ui);
   else if (ui.tab === 'memo') view.innerHTML = renderMemo(state, ui);
+  else if (ui.tab === 'home') view.innerHTML = renderOverview(state);
   else if (ui.purchaseOpen) view.innerHTML = renderPurchases(state, ui);
   else view.innerHTML = renderMypage(state, ui, version);
   const mainEl = view.querySelector('main');
