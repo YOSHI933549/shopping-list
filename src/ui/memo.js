@@ -8,7 +8,7 @@ function row(memo, armId) {
   const acts = memo.sorted
     ? `<button type="button" class="btn sm" data-action="memo-unsort" data-id="${esc(memo.id)}">未整理へ</button>${del}`
     : `<button type="button" class="btn sm" data-action="memo-to-todo" data-id="${esc(memo.id)}">やることへ</button><button type="button" class="btn sm" data-action="memo-sort" data-id="${esc(memo.id)}">整理済みへ</button>${del}`;
-  return `<div class="mrow" data-row="${esc(memo.id)}" data-curl="memo"><div class="mdate">${esc(shortDate(memo.date))}</div><div class="mtext">${esc(memo.text)}</div><div class="macts">${acts}</div></div>`;
+  return `<div class="mrow" data-row="${esc(memo.id)}" data-swipe="memo"><div class="mdate">${esc(shortDate(memo.date))}</div><div class="mtext">${esc(memo.text)}</div><div class="macts">${acts}</div></div>`;
 }
 
 export function renderMemo(state, ui) {

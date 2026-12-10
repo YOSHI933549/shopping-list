@@ -26,7 +26,7 @@ import { renderTodo, todoAddSheetHtml, todoEditSheetHtml, doneSheetHtml, bucketP
 import { renderMemo } from './ui/memo.js';
 import { renderOverview } from './ui/overview.js';
 import { shouldReturnHome, showRegularTab, tabBadges, badgeText } from './state/overview.js';
-import { attachPageCurl } from './ui/pageCurl.js';
+import { attachSwipeDelete } from './ui/swipeDelete.js';
 import { syncStatusText } from './ui/sync.js';
 import { createSyncer, makeSyncKey, syncErrorText } from './lib/sheetSync.js';
 
@@ -618,7 +618,7 @@ function armOrDelete(id, kind) {
   }
   deleteNow(kind, id);
 }
-// 消す（「消す」を2回押したとき、または角をつまんでめくり切ったとき）。5秒「元に戻す」を出す。
+// 消す（「消す」を2回押したとき、または左へドラッグして離したとき）。5秒「元に戻す」を出す。
 const DELETE_KINDS = {
   item: { list: () => state.items, remove: S.removeItem },
   todo: { list: () => state.todos || [], remove: N.removeTodo },
@@ -1158,10 +1158,10 @@ document.addEventListener('change', async (e) => {
   }
 });
 
-// 行の右下の角をつまんで左へ引くと、ページのようにめくれて消える（買い物・やること・メモ）
-attachPageCurl(view, {
-  canStart: (row) => !listBlocked() && !ui.sheet && !pending.has(row.dataset.row) && !!DELETE_KINDS[row.dataset.curl],
-  onFlip: (row) => deleteNow(row.dataset.curl, row.dataset.row),
+// 行を左へドラッグすると消える。引いている間は少し浮く（買い物・やること・メモ）
+attachSwipeDelete(view, {
+  canStart: (row) => !listBlocked() && !ui.sheet && !pending.has(row.dataset.row) && !!DELETE_KINDS[row.dataset.swipe],
+  onRemove: (row) => deleteNow(row.dataset.swipe, row.dataset.row),
 });
 
 render();

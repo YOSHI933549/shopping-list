@@ -272,15 +272,16 @@ textarea.field{width:100%;min-height:96px;font-size:12px;font-family:ui-monospac
 .ov-wrap{margin:6px 0 0;font-size:15px;line-height:1.5}
 .ov-urgent{border-color:var(--red, #c0392b)}
 
-/* 角をつまんでめくる（src/ui/pageCurl.js） */
-[data-curl]{touch-action:pan-y}
-.curl-host{position:relative}
-.curling{position:relative;z-index:2;background:#fffdf8}
-.curl-under{position:absolute;z-index:1;display:flex;align-items:center;justify-content:flex-end;gap:4px;padding-right:12px;overflow:hidden;
- color:var(--red);font-size:14px;font-weight:600;background:rgba(181,82,74,.07);border-radius:4px;pointer-events:none}
-.curl-under svg{stroke:var(--red)}
-.curl-canvas{position:absolute;z-index:3;pointer-events:none}
-.curl-active,.curl-active *{-webkit-user-select:none;user-select:none}
+/* 左へドラッグして消す（src/ui/swipeDelete.js） */
+[data-swipe]{touch-action:pan-y}
+.swipe-host{position:relative}
+.swiping{position:relative;z-index:2;background:#fffdf8;border-radius:8px;will-change:transform}
+.swipe-under{position:absolute;z-index:1;display:flex;align-items:center;justify-content:flex-end;gap:4px;padding-right:12px;overflow:hidden;
+ color:var(--red);font-size:14px;font-weight:600;background:rgba(181,82,74,.08);border-radius:8px;pointer-events:none;transition:background .15s}
+.swipe-under svg{stroke:var(--red)}
+.swipe-under.ready{background:var(--red);color:#fff}
+.swipe-under.ready svg{stroke:#fff}
+.swipe-active,.swipe-active *{-webkit-user-select:none;user-select:none}
 
 /* 下のタブの件数（手書きの丸囲み数字ふう） */
 .tab-ic{position:relative;display:inline-flex}
