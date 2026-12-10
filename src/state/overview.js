@@ -55,3 +55,8 @@ export const RETURN_HOME_MS = 30 * 60 * 1000;
 export function shouldReturnHome(hiddenAt, now) {
   return Number.isFinite(hiddenAt) && Number.isFinite(now) && now - hiddenAt >= RETURN_HOME_MS;
 }
+
+/** 下のタブに定期購入品を出すか。既定は出さない（本人の希望で外した。データは残す）。 */
+export function showRegularTab(state) {
+  return state?.settings?.showRegularTab === true;
+}
