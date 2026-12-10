@@ -21,6 +21,11 @@ import {
 import { parseSpoken, speechSupported, listen } from './lib/speech.js';
 import { itemSuggestions } from './lib/suggest.js';
 import { esc } from './ui/util.js';
+import * as N from './state/notes.js';
+import { renderTodo, todoAddSheetHtml, todoEditSheetHtml, doneSheetHtml, bucketPills, todoRecent } from './ui/todo.js';
+import { renderMemo } from './ui/memo.js';
+import { syncStatusText } from './ui/sync.js';
+import { createSyncer, makeSyncKey, syncErrorText } from './lib/sheetSync.js';
 
 const opened = S.load();
 let state = opened.problem?.scope === 'list' ? opened.state : S.pruneBought(opened.state);
@@ -30,6 +35,7 @@ const ui = {
   tab: 'list', filter: 'all', sheet: null, sheetStore: null, sheetAdded: [], memoOpen: false, exportText: '',
   receipt: null, nudge: openingNudge?.message || '', nudgeAction: openingNudge ? 'open-history-export' : 'open-export',
   goodsPick: null, historyPreview: null,
+  todoBucket: 'week', todoAdded: [], todoMemoOpen: false, editBucket: 'week', memoShowSorted: false, syncKeyDraft: '', syncCfg: null,
   armDelete: null, undo: null, purchaseOpen: false, purchaseItem: null, purchasePeriod: 'all', purchaseStore: 'all', purchaseQuery: '',
 };
 const pending = new Set();
@@ -57,7 +63,29 @@ const UNDO_MS = 5000;
 let confirmAction = null;
 let undoTimer = null;
 
-const TABS = [['regular', 'repeat', '定期購入品'], ['list', 'list', '買い物リスト'], ['mypage', 'person', 'マイページ']];
+const TABS = [['regular', 'repeat', '定期購入品'], ['list', 'list', '買い物リスト'], ['todo', 'todo', 'やること'], ['memo', 'note', 'メモ'], ['mypage', 'person', 'マイページ']];
+const DELETE_ACTIONS = new Set(['delete-item', 'delete-todo', 'delete-memo']);
+
+// スプレッドシートへの同期（つないでいるときだけ動く）。保存はこれまでどおり端末の中が先。
+const syncer = createSyncer({
+  getState: () => state,
+  onChange: (cfg) => {
+    const wasOn = !!ui.syncCfg?.enabled;
+    ui.syncCfg = cfg;
+    if (ui.tab !== 'mypage' || ui.purchaseOpen) return;
+    // つなぐ・やめるで画面の形が変わるときだけ描き直す。送った結果は状態の行だけ直す。
+    if (wasOn !== !!cfg?.enabled) { render(); return; }
+    const el = view.querySelector('[data-testid="sync-status"]');
+    if (el) {
+      el.textContent = syncStatusText(cfg);
+      el.classList.toggle('bad', !!cfg?.lastError);
+    }
+  },
+});
+function saveState() {
+  S.save(state);
+  syncer.touch();
+}
 
 function listBlocked() {
   return loadProblem?.scope === 'list';
@@ -69,7 +97,7 @@ function commit(next) {
     return;
   }
   state = next;
-  S.save(state);
+  saveState();
   render();
 }
 
@@ -91,8 +119,11 @@ function render() {
   const queryFocused = document.activeElement?.id === 'history-query';
   const sel = queryFocused ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const boughtCount = S.boughtToday(state).length;
+  ui.syncCfg = syncer.config();
   if (ui.tab === 'list') view.innerHTML = renderList(state, ui, { speech, boughtCount, nudge: ui.nudge, nudgeAction: ui.nudgeAction }).html;
   else if (ui.tab === 'regular') view.innerHTML = renderRegular(state, ui);
+  else if (ui.tab === 'todo') view.innerHTML = renderTodo(state, ui);
+  else if (ui.tab === 'memo') view.innerHTML = renderMemo(state, ui);
   else if (ui.purchaseOpen) view.innerHTML = renderPurchases(state, ui);
   else view.innerHTML = renderMypage(state, ui, version);
   const mainEl = view.querySelector('main');
@@ -117,15 +148,17 @@ function paintUndo() {
     return;
   }
   undoHost.hidden = false;
-  undoHost.innerHTML = `<span>「${esc(ui.undo.item.name)}」を消しました</span><button type="button" data-action="undo-delete">元に戻す</button>`;
+  const label = String(ui.undo.item.name ?? ui.undo.item.text ?? '').split('\n')[0];
+  const short = label.length > 18 ? `${label.slice(0, 18)}…` : label;
+  undoHost.innerHTML = `<span>「${esc(short)}」を消しました</span><button type="button" data-action="undo-delete">元に戻す</button>`;
 }
 function dismissUndo() {
   ui.undo = null;
   clearTimeout(undoTimer);
   paintUndo();
 }
-function showUndo(item, index) {
-  ui.undo = { item, index };
+function showUndo(item, index, kind = 'item') {
+  ui.undo = { item, index, kind };
   paintUndo();
   clearTimeout(undoTimer);
   undoTimer = setTimeout(dismissUndo, UNDO_MS);
@@ -309,7 +342,7 @@ function saveReceiptFromSheet() {
 
 function rememberExport() {
   state = S.markExported(state);
-  S.save(state);
+  saveState();
   ui.nudge = '';
 }
 
@@ -327,7 +360,7 @@ function addFromSheet() {
   if (!price.ok) { toast('値段は0以上の数字で入れてください'); priceInput.focus(); return; }
   const r = S.addItem(state, { name, storeId: selectedStore(), memo: ui.memoOpen ? memoInput.value : '', price: price.value });
   state = S.setSetting(r.state, 'lastStoreId', selectedStore());
-  S.save(state);
+  saveState();
   ui.sheetAdded.push(r.item.id);
   input.value = '';
   memoInput.value = '';
@@ -458,7 +491,7 @@ function doImport(text) {
   const r = S.importJSON(text);
   if (!r.ok) { toast(`取り込めません：${r.error}`); return; }
   const hist = r.state.history?.lines?.length ?? 0;
-  const msg = `今のデータを上書きして取り込みます。\nリスト ${r.state.items.length}品 / 定期購入品 ${r.state.regulars.length}件 / お店 ${r.state.stores.length}件 / 購入の記録 ${hist}件\nよろしいですか？`;
+  const msg = `今のデータを上書きして取り込みます。\nリスト ${r.state.items.length}品 / 定期購入品 ${r.state.regulars.length}件 / やること ${r.state.todos.length}件 / メモ ${r.state.memos.length}件 / お店 ${r.state.stores.length}件 / 購入の記録 ${hist}件\nよろしいですか？`;
   if (!window.confirm(msg)) return;
   ui.filter = 'all';
   commit(r.state);
@@ -482,13 +515,218 @@ function ackLoad() {
   if (loadProblem.scope === 'list') {
     if (!window.confirm('空のリストで始めます。\n読めなかったデータは、この端末の中の控えに残ります。')) return;
     loadProblem = null;
-    S.save(state);
+    saveState();
     render();
     return;
   }
   loadProblem = null;
-  S.save(state);
+  saveState();
   render();
+}
+
+// ---- やること ----
+function refreshTodoSheet() {
+  if (ui.sheet !== 'todo-add') return;
+  const q = (t) => overlay.querySelector(`[data-testid="${t}"]`);
+  const n = ui.todoAdded.filter((id) => (state.todos || []).some((t) => t.id === id)).length;
+  q('todo-count').innerHTML = `<b>${n}件</b> 書きました`;
+  q('todo-recent').innerHTML = todoRecent(state, ui.todoAdded);
+  q('bucket-pills').innerHTML = bucketPills(ui.todoBucket);
+  overlay.querySelector('#todo-input').placeholder = ui.todoBucket === 'someday' ? 'いつかやること' : '今週やること';
+  overlay.querySelector('#todo-memo-wrap').classList.toggle('hidden', !ui.todoMemoOpen);
+}
+function openTodoAdd() {
+  ui.sheet = 'todo-add';
+  ui.todoAdded = [];
+  ui.todoMemoOpen = false;
+  overlay.innerHTML = todoAddSheetHtml();
+  refreshTodoSheet();
+  overlay.querySelector('#todo-input').focus();
+}
+function addTodoFromSheet() {
+  if (listBlocked()) { toast('読めなかったデータが残っています。先に知らせを確認してください'); return; }
+  const input = overlay.querySelector('#todo-input');
+  const due = overlay.querySelector('#todo-due');
+  const memo = overlay.querySelector('#todo-memo');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) { input.focus(); return; }
+  const r = N.addTodo(state, { text, bucket: ui.todoBucket, due: due.value || null, memo: ui.todoMemoOpen ? memo.value : '' });
+  state = r.state;
+  saveState();
+  ui.todoAdded.push(r.todo.id);
+  input.value = '';
+  due.value = '';
+  memo.value = '';
+  ui.todoMemoOpen = false;
+  render();
+  refreshTodoSheet();
+  input.focus();
+}
+function openTodoEdit(id) {
+  const todo = (state.todos || []).find((t) => t.id === id);
+  if (!todo) return;
+  ui.sheet = 'todo-edit';
+  ui.editBucket = todo.bucket;
+  overlay.innerHTML = todoEditSheetHtml(todo);
+  overlay.querySelector('#todo-edit-text').focus();
+}
+function saveTodoEdit(id) {
+  const text = overlay.querySelector('#todo-edit-text')?.value ?? '';
+  if (!text.trim()) { toast('内容を書いてください'); return; }
+  commit(N.updateTodo(state, id, {
+    text,
+    bucket: ui.editBucket,
+    due: overlay.querySelector('#todo-edit-due').value || null,
+    memo: overlay.querySelector('#todo-edit-memo').value,
+  }));
+  closeSheet();
+}
+function openDoneSheet() {
+  ui.sheet = 'done';
+  overlay.innerHTML = doneSheetHtml(N.todoGroups(state).done);
+}
+function checkTodoRow(id) {
+  if (pending.has(id) || listBlocked()) return;
+  const row = view.querySelector(`[data-row="${CSS.escape(id)}"]`);
+  if (!row) return;
+  pending.add(id);
+  row.classList.add('done');
+  row.querySelector('.ck').classList.add('on');
+  row.querySelector('.ck').innerHTML = icon('check', 18);
+  setTimeout(() => row.classList.add('leaving'), 350);
+  setTimeout(() => { pending.delete(id); commit(N.checkTodo(state, id)); }, 650);
+}
+function armOrDelete(id, list, remove, kind) {
+  if (listBlocked()) return;
+  if (ui.armDelete !== id) {
+    ui.armDelete = id;
+    render();
+    return;
+  }
+  ui.armDelete = null;
+  const index = list.findIndex((x) => x.id === id);
+  if (index < 0) { render(); return; }
+  const item = list[index];
+  commit(remove(state, id));
+  showUndo(item, index, kind);
+}
+function todoActions() {
+  return {
+    'open-todo-add': openTodoAdd,
+    'add-todo': addTodoFromSheet,
+    'pick-bucket': (id) => {
+      if (ui.sheet === 'todo-edit') {
+        ui.editBucket = id === 'someday' ? 'someday' : 'week';
+        const box = overlay.querySelector('[data-testid="bucket-pills"]');
+        if (box) box.innerHTML = bucketPills(ui.editBucket);
+        return;
+      }
+      ui.todoBucket = id === 'someday' ? 'someday' : 'week';
+      refreshTodoSheet();
+      overlay.querySelector('#todo-input')?.focus();
+    },
+    'toggle-todo-memo': () => {
+      ui.todoMemoOpen = !ui.todoMemoOpen;
+      refreshTodoSheet();
+      overlay.querySelector(ui.todoMemoOpen ? '#todo-memo' : '#todo-input').focus();
+    },
+    'clear-due': (id) => { const el = overlay.querySelector(`#${CSS.escape(id || '')}`); if (el) el.value = ''; },
+    'undo-todo-add': (id) => {
+      ui.todoAdded = ui.todoAdded.filter((x) => x !== id);
+      commit(N.removeTodo(state, id));
+      refreshTodoSheet();
+      overlay.querySelector('#todo-input')?.focus();
+    },
+    'check-todo': checkTodoRow,
+    'edit-todo': openTodoEdit,
+    'save-todo': saveTodoEdit,
+    'delete-todo': (id) => armOrDelete(id, state.todos || [], N.removeTodo, 'todo'),
+    'open-done': openDoneSheet,
+    'undo-todo': (id) => {
+      commit(N.undoTodo(state, id));
+      if (N.todoGroups(state).done.length) openDoneSheet(); else closeSheet();
+    },
+    'ask-clear-done': () => {
+      const n = N.todoGroups(state).done.length;
+      if (!n) return;
+      openConfirm({
+        title: '済んだことを片づけますか',
+        body: `済んだこと ${n}件を消します。やることには戻りません。`,
+        okLabel: `${n}件を片づける`,
+        testid: 'confirm-clear-done',
+        run: () => { commit(N.clearDoneTodos(state)); if (ui.sheet === 'done') closeSheet(); },
+      });
+    },
+  };
+}
+
+// ---- メモ ----
+function addMemoFromForm() {
+  if (listBlocked()) { toast('読めなかったデータが残っています。先に知らせを確認してください'); return; }
+  const box = view.querySelector('#memo-text');
+  if (!box) return;
+  const r = N.addMemo(state, box.value);
+  if (!r.memo) { box.focus(); return; }
+  commit(r.state);
+  const next = view.querySelector('#memo-text');
+  if (next) { next.value = ''; next.focus(); }
+}
+function memoActions() {
+  return {
+    'memo-sort': (id) => commit(N.setMemoSorted(state, id, true)),
+    'memo-unsort': (id) => commit(N.setMemoSorted(state, id, false)),
+    'memo-to-todo': (id) => {
+      const r = N.memoToTodo(state, id);
+      if (!r.todo) return;
+      commit(r.state);
+      toast(`「いつかやること」に入れました`);
+    },
+    'memo-toggle-sorted': () => { ui.memoShowSorted = !ui.memoShowSorted; render(); },
+    'delete-memo': (id) => armOrDelete(id, state.memos || [], N.removeMemo, 'memo'),
+  };
+}
+
+// ---- スプレッドシート ----
+async function setupSync(url, key) {
+  if (listBlocked()) { toast('読めなかったデータが残っています。先に知らせを確認してください'); return; }
+  const r = syncer.setup(url, key);
+  if (!r.ok) { toast(r.error); return; }
+  ui.syncKeyDraft = '';
+  render();
+  toast('送っています…');
+  const res = await syncer.pushNow();
+  toast(res.ok ? 'スプレッドシートに送りました' : syncErrorText(res.error));
+}
+function syncActions() {
+  return {
+    'sync-make-key': () => {
+      ui.syncKeyDraft = makeSyncKey();
+      const url = view.querySelector('#sync-url')?.value || '';
+      render();
+      const u = view.querySelector('#sync-url');
+      if (u) u.value = url;
+    },
+    'sync-copy-key': async () => {
+      const box = view.querySelector('#sync-key');
+      if (!box?.value) return;
+      try { await navigator.clipboard.writeText(box.value); toast('合言葉をコピーしました'); }
+      catch { box.select(); toast('選択しました。コピーしてください'); }
+    },
+    'sync-now': async () => {
+      const res = await syncer.pushNow();
+      toast(res.ok ? 'スプレッドシートに送りました' : syncErrorText(res.error));
+    },
+    'sync-stop': () => {
+      openConfirm({
+        title: 'スプレッドシートとのつなぎをやめますか',
+        body: 'この端末から送るのをやめ、合言葉とURLをこの端末から消します。スプレッドシートの中身はそのまま残ります。',
+        okLabel: 'やめる',
+        testid: 'confirm-sync-stop',
+        run: () => { syncer.stop(); render(); toast('つなぐのをやめました'); },
+      });
+    },
+  };
 }
 
 const actions = {
@@ -519,10 +757,15 @@ const actions = {
   },
   'undo-delete': () => {
     if (!ui.undo) return;
-    const { item, index } = ui.undo;
+    const { item, index, kind } = ui.undo;
     dismissUndo();
-    commit(S.insertItem(state, item, index));
+    if (kind === 'todo') commit(N.insertTodo(state, item, index));
+    else if (kind === 'memo') commit(N.insertMemo(state, item, index));
+    else commit(S.insertItem(state, item, index));
   },
+  ...todoActions(),
+  ...memoActions(),
+  ...syncActions(),
   'ask-clear-checked': () => {
     const items = S.boughtToday(state);
     if (!items.length) return;
@@ -632,7 +875,7 @@ const actions = {
     if (!ui.goodsPick) return;
     state = S.mergeProducts(state, ui.goodsPick, id);
     ui.goodsPick = null;
-    S.save(state);
+    saveState();
     render();
     showGoods();
     toast('まとめました');
@@ -640,7 +883,7 @@ const actions = {
   'goods-split': (id) => {
     if (listBlocked()) { toast('読めなかったデータが残っています。先に知らせを確認してください'); return; }
     state = S.splitProducts(state, id);
-    S.save(state);
+    saveState();
     render();
     showGoods();
     toast('分けました');
@@ -774,7 +1017,7 @@ const actions = {
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]');
-  if (ui.armDelete && el?.dataset.action !== 'delete-item') {
+  if (ui.armDelete && !DELETE_ACTIONS.has(el?.dataset.action)) {
     ui.armDelete = null;
     render();
   }
@@ -852,6 +1095,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.isComposing && e.target.matches('#add-input, #memo-input, #price-input')) { e.preventDefault(); addFromSheet(); }
   if (e.key === 'Enter' && !e.isComposing && e.target.classList?.contains('rname')) e.preventDefault();
   if (e.key === 'Enter' && !e.isComposing && e.target.id === 'edit-price') { e.preventDefault(); saveEdit(overlay.querySelector('[data-action="save-edit"]').dataset.id); }
+  if (e.key === 'Enter' && !e.isComposing && e.target.matches('#todo-input, #todo-memo, #todo-due')) { e.preventDefault(); addTodoFromSheet(); }
+  if (e.key === 'Enter' && !e.isComposing && e.target.matches('#todo-edit-text, #todo-edit-memo, #todo-edit-due')) { e.preventDefault(); saveTodoEdit(overlay.querySelector('[data-action="save-todo"]').dataset.id); }
+  if (e.key === 'Enter' && !e.isComposing && !e.shiftKey && e.target.id === 'memo-text') { e.preventDefault(); addMemoFromForm(); }
   if (e.key === 'Escape' && confirmAction) { closeConfirm(); return; }
   if (e.key === 'Escape' && ui.sheet) closeSheet();
 });
@@ -865,6 +1111,10 @@ document.addEventListener('submit', (e) => {
     if (!r.regular) return;
     commit(S.setSetting(r.state, 'lastStoreId', d.get('store')));
     view.querySelector('[name="name"]')?.focus();
+  } else if (f.dataset.form === 'memo') {
+    addMemoFromForm();
+  } else if (f.dataset.form === 'sync') {
+    setupSync(String(d.get('url') ?? ''), String(d.get('key') ?? ''));
   } else if (f.dataset.form === 'store') {
     const r = S.addStore(state, d.get('name'));
     if (!r.store) { toast('名前が空か、同じ名前のお店があります'); return; }
@@ -893,3 +1143,6 @@ document.addEventListener('change', async (e) => {
 });
 
 render();
+syncer.resume();
+window.addEventListener('online', () => { syncer.resume(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncer.resume(); });

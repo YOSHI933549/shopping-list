@@ -15,6 +15,10 @@ export const ICONS = {
   trash: '<path d="M7 9h18M13 9V6h6v3M9 9l1 18h12l1-18M14 14v9M18 14v9"/>',
   up: '<path d="M8 20l8-9 8 9"/>',
   down: '<path d="M8 12l8 9 8-9"/>',
+  todo: '<rect x="5" y="6" width="7" height="7" rx="1.5"/><path d="M6.5 9.5l1.6 1.6 3-3.2M16 9.5h11M5 19h7v7H5zM16 22.5h11"/>',
+  note: '<path d="M7 4h14l5 5v19H7z"/><path d="M21 4v5h5M11 14h11M11 19h11M11 24h7"/>',
+  calendar: '<rect x="5" y="7" width="22" height="20" rx="2"/><path d="M5 13h22M11 4v6M21 4v6M10 18h3M15 18h3M20 18h3M10 22h3M15 22h3"/>',
+  sync: '<path d="M7 14a9 9 0 0 1 16-4l2 2M25 6v6h-6M25 18a9 9 0 0 1-16 4l-2-2M7 26v-6h6"/>',
   // 食品
   cabbage: '<path d="M5 17c0-7 5-11 11-11s11 4 11 11-5 10-11 10S5 24 5 17z"/><path d="M16 27c-4-5-4-13 0-17M16 27c4-5 4-13 0-17M8 12c3 1 6 4 8 8M24 12c-3 1-6 4-8 8"/>',
   carrot: '<path d="M22 10c3 3 3 7-1 12l-9 6c-2 1-4-1-3-3l6-9c4-5 7-6 7-6z"/><path d="M19 13l-3 2M17 18l-3 2M22 10c1-3 3-5 6-5M22 10c-1-3-3-5-6-5M22 10c3-1 5 0 6 2"/>',
