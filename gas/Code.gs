@@ -151,10 +151,13 @@ function setupCalendar() {
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('CALENDAR_ID');
   var cal = id ? CalendarApp.getCalendarById(id) : null;
+  // 新しく作ったカレンダーは UTC になることがあるので、いつものカレンダーと同じ時間帯にそろえる（通知の時刻がずれないように）
+  var tz = CalendarApp.getDefaultCalendar().getTimeZone();
   if (!cal) {
-    cal = CalendarApp.createCalendar(CALENDAR_NAME, { summary: '買い物リストアプリのやること（期日のあるもの）。アプリが自動で書き直します。' });
+    cal = CalendarApp.createCalendar(CALENDAR_NAME, { summary: '買い物リストアプリのやること（期日のあるもの）。アプリが自動で書き直します。', timeZone: tz });
     props.setProperty('CALENDAR_ID', cal.getId());
   }
+  if (tz && cal.getTimeZone() !== tz) cal.setTimeZone(tz);
   return '「' + cal.getName() + '」カレンダーにつなぎました。次にアプリで何か変えると、期日のあるやることが入ります。';
 }
 

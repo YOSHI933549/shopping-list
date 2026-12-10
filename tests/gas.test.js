@@ -142,7 +142,9 @@ function fakeCalendar({ throws = false } = {}) {
   };
   const services = {
     CalendarApp: {
-      createCalendar: (name) => { cal = { id: 'cal1', getId: () => 'cal1', getName: () => name,
+      getDefaultCalendar: () => ({ getTimeZone: () => 'Asia/Tokyo' }),
+      createCalendar: (name, opt) => { cal = { id: 'cal1', tz: opt.timeZone, getId: () => 'cal1', getName: () => name,
+        getTimeZone: () => cal.tz, setTimeZone: (z) => { cal.tz = z; },
         getEvents: () => { if (throws) throw new Error('quota'); return [...events]; },
         createAllDayEvent: (t, d, o) => makeEvent(t, ymd(d), o.description) }; return cal; },
       getCalendarById: (id) => (cal && id === 'cal1' ? cal : null),
@@ -150,7 +152,7 @@ function fakeCalendar({ throws = false } = {}) {
     Session: { getScriptTimeZone: () => 'Asia/Tokyo' },
     Utilities: { formatDate: (d) => ymd(d) },
   };
-  return { services, events, makeEvent };
+  return { services, events, makeEvent, cal: () => cal };
 }
 
 const todo = (o) => ({ id: 't', text: 'x', bucket: '今週', due: '', status: '未完了', doneDate: '', memo: '', addedAt: '', ...o });
@@ -168,6 +170,10 @@ describe('カレンダーへの書き込み', () => {
     const g = load({ calendar: c });
     expect(g.ctx.setupCalendar()).toContain('やること');
     expect(g.props.get('CALENDAR_ID')).toBe('cal1');
+    expect(c.cal().tz).toBe('Asia/Tokyo');
+    c.cal().tz = 'UTC';
+    g.ctx.setupCalendar();
+    expect(c.cal().tz).toBe('Asia/Tokyo');
     const r = g.post(payload({ todos: [
       todo({ id: 'a', text: '年賀状  を出す', due: '2026-12-20', memo: '50枚' }),
       todo({ id: 'b', text: '済んだ', due: '2026-12-11', status: '済み' }),
