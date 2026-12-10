@@ -1,5 +1,4 @@
-@font-face{font-family:Klee;src:url(/fonts/KleeOne-Regular.ttf);font-weight:400;font-display:swap}
-@font-face{font-family:Klee;src:url(/fonts/KleeOne-SemiBold.ttf);font-weight:600;font-display:swap}
+@import './fonts.css';
 :root{--ink:#2b2724;--ink2:#6d655c;--paper:#fbf8f1;--line:#e7dfd0;--red:#b5524a;--green:#5f8a5c;
  --tabh:64px;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--kb:0px}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
