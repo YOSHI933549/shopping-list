@@ -31,6 +31,7 @@ const twenty = [
 ];
 
 const scenarios = {
+  '00-home': { data: mk([it('牛乳', 'aeon'), it('食パン', 'aeon')]), startTab: 'home' },
   '01-empty': { data: mk([]) },
   '02-list-max': { data: mk(twenty) },
   '03-list-min': { data: mk([it('牛乳', 'aeon')]) },
@@ -636,6 +637,8 @@ for (const [name, sc] of Object.entries(scenarios)) {
   }
   await page.goto(url);
   await page.evaluate(() => document.fonts.ready);
+  // 起動は一覧タブ。今までの撮影は買い物タブから始める前提なので、指定が無ければ移る
+  if (sc.startTab !== 'home') await page.click(`.tab[data-id="${sc.startTab || 'list'}"]`);
   if (sc.run) await sc.run(page);
   if (!sc.shotInRun) {
     await page.waitForTimeout(400);

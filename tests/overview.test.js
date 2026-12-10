@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { overviewData, longDate } from '../src/state/overview.js';
+import { overviewData, longDate, shouldReturnHome, RETURN_HOME_MS } from '../src/state/overview.js';
 import { renderOverview } from '../src/ui/overview.js';
 import { initialState, addItem, addRegular } from '../src/state/store.js';
 import { addTodo, checkTodo, addMemo, setMemoSorted } from '../src/state/notes.js';
@@ -76,5 +76,14 @@ describe('一覧の描画', () => {
     const html = renderOverview(initialState(), NOW);
     expect(html).toContain('いまは何もありません');
     expect(html).not.toContain('ov-urgent');
+  });
+});
+
+describe('開き直したときに一覧へ戻すか', () => {
+  it('30分以上たっていれば戻す。それより短い・記録が無いときは戻さない', () => {
+    const t = 1_000_000_000;
+    expect(shouldReturnHome(t, t + RETURN_HOME_MS)).toBe(true);
+    expect(shouldReturnHome(t, t + RETURN_HOME_MS - 1)).toBe(false);
+    expect(shouldReturnHome(null, t)).toBe(false);
   });
 });

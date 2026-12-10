@@ -20,6 +20,8 @@ const ok = (msg) => console.log(`  ✓ ${++step}. ${msg}`);
 try {
   await page.goto(url);
   await page.evaluate(() => document.fonts.ready);
+  assert.equal(await page.locator('.tab.on').getAttribute('data-id'), 'home'); ok('開くと一覧から始まる');
+  await page.click('.tab[data-id="list"]');
   assert.ok(await page.getByText('リストは空っぽです').isVisible()); ok('空の状態');
 
   await page.click('[data-action="open-add"]');
@@ -107,6 +109,7 @@ try {
 
   // リロードで永続
   await page.reload();
+  await page.click('.tab[data-id="list"]');
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator('.aisle').count() > 0, true, 'aisle persisted');
   assert.equal(await page.locator('.sw.on').count(), 1);
@@ -181,6 +184,7 @@ try {
   await page.waitForTimeout(800);
   assert.equal(await rowOf('お茶').count(), 0); ok('値段付きの品を購入');
   await page.reload();
+  await page.click('.tab[data-id="list"]');
   await addWithPrice('マツキヨ', 'お茶', '');
   await page.click('.sh-head >> text=閉じる');
   assert.equal(await rowOf('お茶').locator('.prev').innerText(), '前回1,280円');
@@ -199,6 +203,7 @@ try {
   await page.click('[data-action="save-edit"]');
   assert.equal(await teaRowM.locator('.cur').innerText(), '150円'); ok('行をタップして値段を編集');
   await page.reload();
+  await page.click('.tab[data-id="list"]');
   await page.evaluate(() => document.fonts.ready);
   const teaRow = page.locator('.card', { hasText: 'マツキヨ' }).locator('.row', { hasText: 'お茶' });
   assert.equal(await teaRow.locator('.cur').innerText(), '150円');
@@ -207,12 +212,14 @@ try {
   // 旧データ（priceBook なし）を読み込んでも消えない
   await page.evaluate(() => localStorage.setItem('kaimono-list-v1', JSON.stringify({ version: 1, stores: [{ id: 'aeon', name: 'イオン' }, { id: 'unset', name: '未設定' }], items: [{ id: 'o1', name: '旧データの牛乳', storeId: 'aeon', memo: '', addedAt: '2026-10-30T00:00:00.000Z' }], bought: [], regulars: [], settings: { aisleOrder: false, lastStoreId: 'aeon' } })));
   await page.reload();
+  await page.click('.tab[data-id="list"]');
   assert.equal(await page.locator('.row', { hasText: '旧データの牛乳' }).count(), 1);
   assert.equal(await page.locator('.price').count(), 0); ok('旧データ(priceBookなし)を読み込んでも品が残る');
 
   // 壊れた保存データは消さず退避し、知らせを出す
   await page.evaluate(() => localStorage.setItem('kaimono-list-v1', '{oops'));
   await page.reload();
+  await page.click('.tab[data-id="list"]');
   assert.ok(await page.getByText('リストは空っぽです').isVisible());
   assert.match(await page.locator('[data-testid="load-note"]').innerText(), /保存データを読めませんでした/);
   assert.equal(await page.evaluate(() => localStorage.getItem('kaimono-list-v1')), '{oops');
@@ -267,6 +274,7 @@ try {
   assert.equal(JSON.stringify(hist).includes('1234-5678-9012'), false); ok('履歴にレシートと直した品名が入り、会員番号は残らない');
 
   await page.reload();
+  await page.click('.tab[data-id="list"]');
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator('.row', { hasText: '牛乳' }).count(), 0);
   assert.equal(await page.locator('.row', { hasText: '食パン' }).count(), 1);
@@ -542,6 +550,7 @@ try {
   await delBtn().click();
   assert.equal(await victimRow().count(), 0);
   await page.reload();
+  await page.click('.tab[data-id="list"]');
   await page.evaluate(() => document.fonts.ready);
   assert.equal(await page.locator('.row', { hasText: victim }).count(), 0);
   assert.equal(await page.locator('.row', { hasText: '食パン' }).count(), 1); ok('消した品は再読み込み後も戻らない');
@@ -617,6 +626,7 @@ try {
   assert.deepEqual(clearedHist.goods, goodsBefore);
   const book = await page.evaluate(() => JSON.parse(localStorage.getItem('kaimono-list-v1')).priceBook);
   await page.reload();
+  await page.click('.tab[data-id="list"]');
   await page.evaluate(() => document.fonts.ready);
   await page.click('.tab >> text=マイページ');
   assert.match(await page.locator('#history-sec').innerText(), /まだありません/);
