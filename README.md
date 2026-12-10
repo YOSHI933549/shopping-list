@@ -37,6 +37,9 @@ npm run shots     # 390x844 @3x のスクリーンショットを shots/ に出�
 
 構成: `src/state/store.js`（純粋な状態操作＋保存）、`src/state/notes.js`（やること・メモ）、`src/lib/sheetSync.js`（スプレッドシートへの送信）、`gas/Code.gs`（受け口の Apps Script）、`src/lib/`（分類・アイコン・音声）、`src/data/aisles.js`（売り場の辞書）、`src/ui/`（描画）、`src/main.js`（起動とイベント）。
 
+### 文字の形（フォント）について
+手書き風の文字は Klee One（SIL OFL 1.1）です。元の ttf（1つ約9MB）は `fonts-src/` に置き、公開はしません。`scripts/split-fonts.py` で文字の範囲ごとの小さな woff2（`public/fonts/klee/`）と、その読み方を書いた `src/fonts.css` を作ります。ブラウザは画面に出る文字を含むファイルだけを読みます。文字の形を作り直すときは `python3 -m pip install fonttools brotli` のあと `python3 scripts/split-fonts.py` を実行します。
+
 ### 売り場の分類について
 品名を正規化（NFKC・小文字・カタカナ→ひらがな）して、完全一致 → 最長の部分一致 → 「その他」の順で判定します。「豆乳」は牛乳の隣に置かれることが多いので「乳製品・卵」にしています。辞書は `src/data/aisles.js` に追記できます。
 
