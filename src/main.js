@@ -25,6 +25,7 @@ import * as N from './state/notes.js';
 import { renderTodo, todoAddSheetHtml, todoEditSheetHtml, doneSheetHtml, bucketPills, todoRecent } from './ui/todo.js';
 import { renderMemo } from './ui/memo.js';
 import { renderOverview } from './ui/overview.js';
+import { shouldReturnHome } from './state/overview.js';
 import { syncStatusText } from './ui/sync.js';
 import { createSyncer, makeSyncKey, syncErrorText } from './lib/sheetSync.js';
 
@@ -33,7 +34,7 @@ let state = opened.problem?.scope === 'list' ? opened.state : S.pruneBought(open
 let loadProblem = opened.problem;
 const openingNudge = loadProblem ? null : historyBackupNudge(state);
 const ui = {
-  tab: 'list', filter: 'all', sheet: null, sheetStore: null, sheetAdded: [], memoOpen: false, exportText: '',
+  tab: 'home', filter: 'all', sheet: null, sheetStore: null, sheetAdded: [], memoOpen: false, exportText: '',
   receipt: null, nudge: openingNudge?.message || '', nudgeAction: openingNudge ? 'open-history-export' : 'open-export',
   goodsPick: null, historyPreview: null,
   todoBucket: 'week', todoAdded: [], todoMemoOpen: false, editBucket: 'week', memoShowSorted: false, syncKeyDraft: '', syncCfg: null,
@@ -1151,4 +1152,11 @@ document.addEventListener('change', async (e) => {
 render();
 syncer.resume();
 window.addEventListener('online', () => { syncer.resume(); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncer.resume(); });
+let hiddenAt = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  syncer.resume();
+  // ホーム画面のアプリは閉じても裏で残るので、30分以上たって開き直したら一覧から始める
+  if (shouldReturnHome(hiddenAt, Date.now()) && ui.tab !== 'home' && !ui.sheet) { ui.tab = 'home'; ui.exportText = ''; ui.nudge = ''; render(); }
+  hiddenAt = null;
+});

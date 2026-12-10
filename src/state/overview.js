@@ -39,7 +39,6 @@ export function overviewData(state, now = new Date()) {
     boughtToday: (state.bought || []).filter((b) => b.boughtDate === today).length,
     memos: memos.slice(0, MEMO_PREVIEW),
     memoCount: memos.length,
-    regulars: (state.regulars || []).map((r) => r.name),
     doneToday: (state.todos || []).filter((t) => t.doneDate === ymd(now)).length,
   };
 }
@@ -48,4 +47,11 @@ const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 /** 「12月10日（木）」 */
 export function longDate(now = new Date()) {
   return `${now.getMonth() + 1}月${now.getDate()}日（${WEEKDAYS[now.getDay()]}）`;
+}
+
+/** しばらく閉じていたあとに開き直したら、一覧へ戻す。買い物の途中の画面ロック程度では戻さない。 */
+export const RETURN_HOME_MS = 30 * 60 * 1000;
+
+export function shouldReturnHome(hiddenAt, now) {
+  return Number.isFinite(hiddenAt) && Number.isFinite(now) && now - hiddenAt >= RETURN_HOME_MS;
 }
