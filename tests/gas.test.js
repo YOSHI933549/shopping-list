@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const code = fs.readFileSync(path.resolve(__dirname, '../gas/Code.gs'), 'utf8');
 const KEY = 'k'.repeat(43);
 
-function load({ key = KEY, lock = true } = {}) {
+function load({ key = KEY, lock = true, calendar = null } = {}) {
   const props = new Map(key ? [['SYNC_KEY', key]] : []);
   const sheets = new Map();
   const makeSheet = (name) => {
@@ -30,9 +30,10 @@ function load({ key = KEY, lock = true } = {}) {
       MimeType: { JSON: 'json', TEXT: 'text' },
       createTextOutput: (t) => ({ text: t, setMimeType() { return this; } }),
     },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null), setProperty: (k, v) => props.set(k, v) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => lock, releaseLock() {} }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: (n) => sheets.get(n) || null, insertSheet: makeSheet }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (props.has(k) ? props.get(k) : null), setProperty: (k, v) => props.set(k, v), deleteProperty: (k) => props.delete(k) }) },
+    ...(calendar ? calendar.services : {}),
   };
   vm.createContext(ctx);
   vm.runInContext(code, ctx);
@@ -117,6 +118,99 @@ describe('Apps Script の受け口', () => {
     const g = load();
     g.post(payload());
     expect(g.ctx.doGet().text).not.toContain('年賀状');
+  });
+});
+
+// カレンダーの代わり。予定は終日で、日付は 'YYYY-MM-DD' の文字で持つ。
+function fakeCalendar({ throws = false } = {}) {
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  let cal = null;
+  const events = [];
+  const makeEvent = (title, day, description = '', tags = {}) => {
+    const ev = {
+      title, day, description, tags: { ...tags }, reminders: [10], deleted: false,
+      getTag: (k) => ev.tags[k] ?? null, setTag: (k, v) => { ev.tags[k] = v; },
+      getTitle: () => ev.title, setTitle: (t) => { ev.title = t; },
+      getDescription: () => ev.description, setDescription: (t) => { ev.description = t; },
+      isAllDayEvent: () => true, getAllDayStartDate: () => { const [y, m, d] = ev.day.split('-').map(Number); return new Date(y, m - 1, d); },
+      setAllDayDate: (d) => { ev.day = ymd(d); },
+      deleteEvent: () => { ev.deleted = true; events.splice(events.indexOf(ev), 1); },
+      removeAllReminders: () => { ev.reminders = []; }, addPopupReminder: (m) => { ev.reminders.push(m); },
+    };
+    events.push(ev);
+    return ev;
+  };
+  const services = {
+    CalendarApp: {
+      createCalendar: (name) => { cal = { id: 'cal1', getId: () => 'cal1', getName: () => name,
+        getEvents: () => { if (throws) throw new Error('quota'); return [...events]; },
+        createAllDayEvent: (t, d, o) => makeEvent(t, ymd(d), o.description) }; return cal; },
+      getCalendarById: (id) => (cal && id === 'cal1' ? cal : null),
+    },
+    Session: { getScriptTimeZone: () => 'Asia/Tokyo' },
+    Utilities: { formatDate: (d) => ymd(d) },
+  };
+  return { services, events, makeEvent };
+}
+
+const todo = (o) => ({ id: 't', text: 'x', bucket: '今週', due: '', status: '未完了', doneDate: '', memo: '', addedAt: '', ...o });
+
+describe('カレンダーへの書き込み', () => {
+  it('setupCalendar をしていなければ、カレンダーに触れず今までと同じ答え', () => {
+    const c = fakeCalendar();
+    const g = load({ calendar: c });
+    expect(g.post(payload())).toEqual({ ok: true });
+    expect(c.events).toHaveLength(0);
+  });
+
+  it('期日のある未完了だけを、前日の朝9時に通知する終日の予定にする', () => {
+    const c = fakeCalendar();
+    const g = load({ calendar: c });
+    expect(g.ctx.setupCalendar()).toContain('やること');
+    expect(g.props.get('CALENDAR_ID')).toBe('cal1');
+    const r = g.post(payload({ todos: [
+      todo({ id: 'a', text: '年賀状  を出す', due: '2026-12-20', memo: '50枚' }),
+      todo({ id: 'b', text: '済んだ', due: '2026-12-11', status: '済み' }),
+      todo({ id: 'c', text: '期日なし' }),
+      todo({ id: 'd', text: '変な期日', due: '12/20' }),
+    ] }));
+    expect(r).toEqual({ ok: true, calendar: 'ok' });
+    expect(c.events).toHaveLength(1);
+    expect(c.events[0]).toMatchObject({ title: '年賀状 を出す', day: '2026-12-20', reminders: [900], tags: { todoId: 'a' } });
+    expect(c.events[0].description).toContain('50枚');
+  });
+
+  it('名前・期日の変更は直し、済んだ・消したものは消す。自分で足した予定はそのまま', () => {
+    const c = fakeCalendar();
+    const g = load({ calendar: c });
+    g.ctx.setupCalendar();
+    g.post(payload({ savedAt: '2026-12-10T13:00:00.000Z', todos: [todo({ id: 'a', text: '歯医者', due: '2026-12-15' }), todo({ id: 'b', text: '年賀状', due: '2026-12-20' })] }));
+    const mine = c.makeEvent('自分の予定', '2026-12-15');
+    c.makeEvent('二重', '2026-12-01', '', { todoId: 'a' });
+    g.post(payload({ savedAt: '2026-12-10T14:00:00.000Z', todos: [todo({ id: 'a', text: '歯医者に行く', due: '2026-12-16' }), todo({ id: 'b', text: '年賀状', due: '2026-12-20', status: '済み' })] }));
+    const mineLeft = c.events.filter((e) => !e.tags.todoId);
+    const app = c.events.filter((e) => e.tags.todoId);
+    expect(mineLeft).toEqual([mine]);
+    expect(app).toHaveLength(1);
+    expect(app[0]).toMatchObject({ title: '歯医者に行く', day: '2026-12-16', tags: { todoId: 'a' } });
+  });
+
+  it('カレンダーで失敗しても、シートへの保存は成功のまま', () => {
+    const c = fakeCalendar({ throws: true });
+    const g = load({ calendar: c });
+    g.ctx.setupCalendar();
+    expect(g.post(payload())).toEqual({ ok: true, calendar: 'error' });
+    expect(g.sheets.get('やること').values).toHaveLength(2);
+  });
+
+  it('カレンダーが消されていれば missing。stopCalendar でやめられる', () => {
+    const c = fakeCalendar();
+    const g = load({ calendar: c });
+    g.props.set('CALENDAR_ID', 'gone');
+    expect(g.post(payload())).toEqual({ ok: true, calendar: 'missing' });
+    g.ctx.stopCalendar();
+    expect(g.props.has('CALENDAR_ID')).toBe(false);
+    expect(g.post(payload({ savedAt: '2026-12-10T15:00:00.000Z' }))).toEqual({ ok: true });
   });
 });
 
