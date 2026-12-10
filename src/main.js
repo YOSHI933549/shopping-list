@@ -25,7 +25,7 @@ import * as N from './state/notes.js';
 import { renderTodo, todoAddSheetHtml, todoEditSheetHtml, doneSheetHtml, bucketPills, todoRecent } from './ui/todo.js';
 import { renderMemo } from './ui/memo.js';
 import { renderOverview } from './ui/overview.js';
-import { shouldReturnHome } from './state/overview.js';
+import { shouldReturnHome, showRegularTab } from './state/overview.js';
 import { syncStatusText } from './ui/sync.js';
 import { createSyncer, makeSyncKey, syncErrorText } from './lib/sheetSync.js';
 
@@ -66,6 +66,8 @@ let confirmAction = null;
 let undoTimer = null;
 
 const TABS = [['home', 'home', '一覧'], ['regular', 'repeat', '定期購入品'], ['list', 'list', '買い物'], ['todo', 'todo', 'やること'], ['memo', 'note', 'メモ'], ['mypage', 'person', 'マイページ']];
+// 定期購入品のタブはマイページで出したときだけ（データは残している）
+const visibleTabs = (st) => TABS.filter(([k]) => k !== 'regular' || showRegularTab(st));
 const DELETE_ACTIONS = new Set(['delete-item', 'delete-todo', 'delete-memo']);
 
 // スプレッドシートへの同期（つないでいるときだけ動く）。保存はこれまでどおり端末の中が先。
@@ -123,7 +125,7 @@ function render() {
   const boughtCount = S.boughtToday(state).length;
   ui.syncCfg = syncer.config();
   if (ui.tab === 'list') view.innerHTML = renderList(state, ui, { speech, boughtCount, nudge: ui.nudge, nudgeAction: ui.nudgeAction }).html;
-  else if (ui.tab === 'regular') view.innerHTML = renderRegular(state, ui);
+  else if (ui.tab === 'regular' && showRegularTab(state)) view.innerHTML = renderRegular(state, ui);
   else if (ui.tab === 'todo') view.innerHTML = renderTodo(state, ui);
   else if (ui.tab === 'memo') view.innerHTML = renderMemo(state, ui);
   else if (ui.tab === 'home') view.innerHTML = renderOverview(state);
@@ -133,7 +135,7 @@ function render() {
   if (loadProblem && mainEl) mainEl.insertAdjacentHTML('afterbegin', loadNoticeHtml(loadProblem));
   const m = view.querySelector('[data-scroll]');
   if (m) m.scrollTop = sc;
-  tabs.innerHTML = TABS.map(([k, ic, label]) => `<button class="tab${ui.tab === k ? ' on' : ''}" data-action="tab" data-id="${k}">${icon(ic, 26)}${label}</button>`).join('');
+  tabs.innerHTML = visibleTabs(state).map(([k, ic, label]) => `<button class="tab${ui.tab === k ? ' on' : ''}" data-action="tab" data-id="${k}">${icon(ic, 26)}${label}</button>`).join('');
   if (queryFocused) {
     const next = view.querySelector('#history-query');
     if (next) {
@@ -747,6 +749,7 @@ const actions = {
   },
   filter: (id) => { ui.filter = id; render(); },
   aisle: () => commit(S.setSetting(state, 'aisleOrder', !state.settings.aisleOrder)),
+  'regular-tab': () => { commit(S.setSetting(state, 'showRegularTab', !showRegularTab(state))); },
   check: checkRow,
   'delete-item': (id) => {
     if (listBlocked()) return;

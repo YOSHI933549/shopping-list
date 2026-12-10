@@ -116,8 +116,11 @@ try {
   assert.equal(await page.locator('.row').count(), 2);
   assert.equal(await page.locator('.done-bar').innerText(), boughtLabel); ok('リロード後も品・売り場順・購入済みが残る');
 
-  // 定期購入品
-  await page.click('.tab >> text=定期購入品');
+  // 定期購入品（ふだんは下のタブに無い。マイページで出す）
+  assert.equal(await page.locator('.tab[data-id="regular"]').count(), 0);
+  await page.click('.tab >> text=マイページ');
+  await page.click('[data-action="regular-tab"]');
+  await page.click('.tab >> text=定期購入品'); ok('定期購入品のタブはマイページで出す');
   await page.fill('[data-form="regular"] [name="name"]', '牛乳');
   await page.selectOption('[data-form="regular"] [name="store"]', { label: 'イオン' });
   await page.click('[data-form="regular"] button[type="submit"]');

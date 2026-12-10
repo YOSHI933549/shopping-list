@@ -3,6 +3,7 @@ import { esc } from './util.js';
 import { icon } from '../lib/icons.js';
 import { historySection } from './history.js';
 import { syncSection } from './sync.js';
+import { showRegularTab } from '../state/overview.js';
 
 function historyPreviewHtml(preview) {
   if (!preview) return '';
@@ -28,6 +29,9 @@ export function renderMypage(state, ui, version) {
 <form class="form" data-form="store" style="margin-top:10px"><div class="line"><input class="field" name="name" placeholder="新しいお店の名前" autocomplete="off"><button class="btn red" type="submit">追加</button></div></form>
 <p class="note">お店を削除すると、そのお店の品物は「未設定」に移ります。</p>
 <div class="btnrow"><button class="btn" data-action="store-restore">初期のお店を戻す</button></div></section>
+<section class="sec" data-testid="tab-sec"><h2>下のタブ</h2>
+<button class="toggle" data-action="regular-tab" role="switch" aria-checked="${showRegularTab(state)}">定期購入品のタブを出す<span class="sw${showRegularTab(state) ? ' on' : ''}"></span></button>
+<p class="note">消していても、登録した定期購入品は残っています。出すと、前のとおり使えます。</p></section>
 ${syncSection(ui.syncCfg, ui)}
 <section class="sec" id="export-sec"><h2>データの書き出し<small>バックアップ用</small></h2>
 <div class="btnrow" style="margin-top:0"><button class="btn" data-action="export-file">ファイルに保存</button><button class="btn" data-action="export-show">テキストを表示</button></div>

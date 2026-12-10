@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { overviewData, longDate, shouldReturnHome, RETURN_HOME_MS } from '../src/state/overview.js';
+import { overviewData, longDate, shouldReturnHome, RETURN_HOME_MS, showRegularTab } from '../src/state/overview.js';
 import { renderOverview } from '../src/ui/overview.js';
 import { initialState, addItem, addRegular } from '../src/state/store.js';
 import { addTodo, checkTodo, addMemo, setMemoSorted } from '../src/state/notes.js';
@@ -86,5 +86,16 @@ describe('開き直したときに一覧へ戻すか', () => {
     expect(shouldReturnHome(t, t + RETURN_HOME_MS)).toBe(true);
     expect(shouldReturnHome(t, t + RETURN_HOME_MS - 1)).toBe(false);
     expect(shouldReturnHome(null, t)).toBe(false);
+  });
+});
+
+describe('定期購入品のタブ', () => {
+  it('ふだんは出さず、設定で出したときだけ出す。登録した品は消さない', () => {
+    const base = initialState();
+    const s = addRegular(base, { name: 'お米', storeId: base.stores[0].id }).state;
+    expect(showRegularTab(s)).toBe(false);
+    expect(showRegularTab({ ...s, settings: { ...s.settings, showRegularTab: true } })).toBe(true);
+    expect(showRegularTab(null)).toBe(false);
+    expect(s.regulars).toHaveLength(1);
   });
 });
