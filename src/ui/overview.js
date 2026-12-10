@@ -44,12 +44,6 @@ export function renderOverview(state, now = new Date()) {
   const memoLines = d.memos.map((m) => `<li class="ov-line"><span class="ov-date">${esc(shortDate(m.date))}</span><span class="ov-text">${esc(String(m.text).split('\n')[0])}</span></li>`);
   if (d.memoCount > d.memos.length) memoLines.push(`<li class="ov-more">ほか ${d.memoCount - d.memos.length}件</li>`);
   parts.push(card({ title: '未整理のメモ', count: d.memoCount, tab: 'memo', testid: 'ov-memo', body: list(memoLines, '未整理のメモはありません') }));
-  if (d.regulars.length) {
-    parts.push(card({
-      title: '定期購入品', count: d.regulars.length, tab: 'regular', testid: 'ov-regular',
-      body: `<p class="ov-text ov-wrap">${d.regulars.map(esc).join('、')}</p>`,
-    }));
-  }
   const nothing = !d.urgent.length && !d.week.length && !d.someday.length && !d.shoppingCount && !d.memoCount;
   const head = nothing
     ? `<div class="empty">${icon('list', 56)}<b>いまは何もありません</b><p>やること・買い物・メモを書くと、<br>ここにまとめて出ます。</p></div>`
