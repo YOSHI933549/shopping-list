@@ -6,6 +6,9 @@
 
 # PROGRESS
 
+## 2026-12-10 カレンダーの時間帯
+- 実際に setupCalendar で作ったカレンダーが UTC になっていた（前日9時の通知が日本時間18時になる）。作るときと、作り済みで setupCalendar を実行し直したときに、いつものカレンダーの時間帯へそろえる。
+
 ## 2026-12-10 期日をカレンダーへ
 - gas/Code.gs に setupCalendar / stopCalendar と同期ごとのカレンダーそろえ（syncCalendar_）。専用の「やること」カレンダーに、期日のある未完了を終日の予定で入れ、前日9時に通知。印 todoId の付いた予定だけ直す・消す。失敗してもシート保存は成功のまま（答えに calendar: ok/missing/error）。
 - tests/gas.test.js にカレンダーの代わりを入れて5件追加。
