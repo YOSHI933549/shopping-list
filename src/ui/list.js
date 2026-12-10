@@ -47,7 +47,7 @@ function row(state, it, now, armId) {
   const memo = it.memo ? `<span class="memo">メモ：${esc(it.memo)}</span>` : '';
   const armed = armId === it.id;
   const del = `<button type="button" class="row-del${armed ? ' arm' : ''}" data-action="delete-item" data-id="${esc(it.id)}" aria-label="${esc(it.name)}を${armed ? '消しますか' : '消す'}">${armed ? '消す？' : '消す'}</button>`;
-  return `<div class="row" data-row="${esc(it.id)}">${itemIcon(it.name)}<div class="nm" data-action="edit-item" data-id="${esc(it.id)}">${esc(it.name)}${memo}${priceLine(state, it)}${lastBoughtLine(state, it, now)}</div>` +
+  return `<div class="row" data-row="${esc(it.id)}" data-curl="item">${itemIcon(it.name)}<div class="nm" data-action="edit-item" data-id="${esc(it.id)}">${esc(it.name)}${memo}${priceLine(state, it)}${lastBoughtLine(state, it, now)}</div>` +
     `${del}<button class="ck" data-action="check" data-id="${esc(it.id)}" aria-label="${esc(it.name)}を買った"></button></div>`;
 }
 

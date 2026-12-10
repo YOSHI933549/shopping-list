@@ -25,7 +25,8 @@ import * as N from './state/notes.js';
 import { renderTodo, todoAddSheetHtml, todoEditSheetHtml, doneSheetHtml, bucketPills, todoRecent } from './ui/todo.js';
 import { renderMemo } from './ui/memo.js';
 import { renderOverview } from './ui/overview.js';
-import { shouldReturnHome, showRegularTab } from './state/overview.js';
+import { shouldReturnHome, showRegularTab, tabBadges, badgeText } from './state/overview.js';
+import { attachPageCurl } from './ui/pageCurl.js';
 import { syncStatusText } from './ui/sync.js';
 import { createSyncer, makeSyncKey, syncErrorText } from './lib/sheetSync.js';
 
@@ -135,7 +136,13 @@ function render() {
   if (loadProblem && mainEl) mainEl.insertAdjacentHTML('afterbegin', loadNoticeHtml(loadProblem));
   const m = view.querySelector('[data-scroll]');
   if (m) m.scrollTop = sc;
-  tabs.innerHTML = visibleTabs(state).map(([k, ic, label]) => `<button class="tab${ui.tab === k ? ' on' : ''}" data-action="tab" data-id="${k}">${icon(ic, 26)}${label}</button>`).join('');
+  const badges = tabBadges(state);
+  tabs.innerHTML = visibleTabs(state).map(([k, ic, label]) => {
+    const n = badges[k] || 0;
+    const badge = n ? `<span class="badge" data-testid="badge-${k}">${badgeText(n)}</span>` : '';
+    const aria = n ? ` aria-label="${label} ${n}件"` : '';
+    return `<button class="tab${ui.tab === k ? ' on' : ''}" data-action="tab" data-id="${k}"${aria}><span class="tab-ic">${icon(ic, 26)}${badge}</span>${label}</button>`;
+  }).join('');
   if (queryFocused) {
     const next = view.querySelector('#history-query');
     if (next) {
@@ -602,18 +609,30 @@ function checkTodoRow(id) {
   setTimeout(() => row.classList.add('leaving'), 350);
   setTimeout(() => { pending.delete(id); commit(N.checkTodo(state, id)); }, 650);
 }
-function armOrDelete(id, list, remove, kind) {
+function armOrDelete(id, kind) {
   if (listBlocked()) return;
   if (ui.armDelete !== id) {
     ui.armDelete = id;
     render();
     return;
   }
+  deleteNow(kind, id);
+}
+// 消す（「消す」を2回押したとき、または角をつまんでめくり切ったとき）。5秒「元に戻す」を出す。
+const DELETE_KINDS = {
+  item: { list: () => state.items, remove: S.removeItem },
+  todo: { list: () => state.todos || [], remove: N.removeTodo },
+  memo: { list: () => state.memos || [], remove: N.removeMemo },
+};
+function deleteNow(kind, id) {
+  const k = DELETE_KINDS[kind];
   ui.armDelete = null;
+  if (!k || listBlocked()) { render(); return; }
+  const list = k.list();
   const index = list.findIndex((x) => x.id === id);
   if (index < 0) { render(); return; }
   const item = list[index];
-  commit(remove(state, id));
+  commit(k.remove(state, id));
   showUndo(item, index, kind);
 }
 function todoActions() {
@@ -646,7 +665,7 @@ function todoActions() {
     'check-todo': checkTodoRow,
     'edit-todo': openTodoEdit,
     'save-todo': saveTodoEdit,
-    'delete-todo': (id) => armOrDelete(id, state.todos || [], N.removeTodo, 'todo'),
+    'delete-todo': (id) => armOrDelete(id, 'todo'),
     'open-done': openDoneSheet,
     'undo-todo': (id) => {
       commit(N.undoTodo(state, id));
@@ -688,7 +707,7 @@ function memoActions() {
       toast(`「いつかやること」に入れました`);
     },
     'memo-toggle-sorted': () => { ui.memoShowSorted = !ui.memoShowSorted; render(); },
-    'delete-memo': (id) => armOrDelete(id, state.memos || [], N.removeMemo, 'memo'),
+    'delete-memo': (id) => armOrDelete(id, 'memo'),
   };
 }
 
@@ -751,20 +770,7 @@ const actions = {
   aisle: () => commit(S.setSetting(state, 'aisleOrder', !state.settings.aisleOrder)),
   'regular-tab': () => { commit(S.setSetting(state, 'showRegularTab', !showRegularTab(state))); },
   check: checkRow,
-  'delete-item': (id) => {
-    if (listBlocked()) return;
-    if (ui.armDelete !== id) {
-      ui.armDelete = id;
-      render();
-      return;
-    }
-    const index = state.items.findIndex((i) => i.id === id);
-    ui.armDelete = null;
-    if (index < 0) { render(); return; }
-    const item = state.items[index];
-    commit(S.removeItem(state, id));
-    showUndo(item, index);
-  },
+  'delete-item': (id) => armOrDelete(id, 'item'),
   'undo-delete': () => {
     if (!ui.undo) return;
     const { item, index, kind } = ui.undo;
@@ -1150,6 +1156,12 @@ document.addEventListener('change', async (e) => {
     e.target.value = '';
     showHistoryPreview(text);
   }
+});
+
+// 行の右下の角をつまんで左へ引くと、ページのようにめくれて消える（買い物・やること・メモ）
+attachPageCurl(view, {
+  canStart: (row) => !listBlocked() && !ui.sheet && !pending.has(row.dataset.row) && !!DELETE_KINDS[row.dataset.curl],
+  onFlip: (row) => deleteNow(row.dataset.curl, row.dataset.row),
 });
 
 render();
