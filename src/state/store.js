@@ -7,6 +7,7 @@ import {
   HISTORY_KEY, HISTORY_VERSION, emptyHistory, copyPlain, sanitizeHistory, migratePurchases, unionHistory,
   appendPurchase, dropPurchase, priceFromLines, isDate, removeHistoryLine, clearHistoryRecords,
 } from '../lib/history.js';
+import { sanitizeTodos, sanitizeMemos } from './notes.js';
 
 // 状態の純粋な操作 + localStorage への保存。操作関数は新しい state を返す（元は変更しない）。
 export const STORAGE_KEY = 'kaimono-list-v1';
@@ -28,6 +29,8 @@ export function initialState() {
     items: [],
     bought: [],
     regulars: [],
+    todos: [],
+    memos: [],
     priceBook: {},
     history: emptyHistory(),
     settings: { aisleOrder: false, lastStoreId: UNSET_ID },
@@ -463,6 +466,9 @@ export function validateState(data) {
     items: data.items.map(fix),
     bought: data.bought.map(fix),
     regulars: data.regulars.map(fix),
+    // やること・メモは後から足した項目。古いデータには無いので空で補う。
+    todos: sanitizeTodos(data.todos),
+    memos: sanitizeMemos(data.memos),
     priceBook,
     history: sanitizeHistory(data.history),
     settings: { ...copyPlain(settings), aisleOrder: !!settings.aisleOrder, lastStoreId: isStr(settings.lastStoreId) ? settings.lastStoreId : UNSET_ID },

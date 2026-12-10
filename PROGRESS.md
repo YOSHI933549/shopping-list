@@ -6,6 +6,12 @@
 
 # PROGRESS
 
+## 2026-12-10 やること・メモのタブと、スプレッドシートへの保存
+- タブを5つに（定期購入品／買い物リスト／やること／メモ／マイページ）。やることは今週・いつか・済んだこと、期日つき。メモは日付つきで未整理・整理済み、「やることへ」。データは同じ `kaimono-list-v1` の `todos` `memos`（VERSION 1 のまま、古いデータはそのまま読める）。書き出し・取り込みにも入る。
+- マイページに「スプレッドシートに保存」。`src/lib/sheetSync.js` が変更の2秒後に丸ごと送る。受け口は `gas/Code.gs`（Apps Script ウェブアプリ、合言葉 `SYNC_KEY` で守る）。設定は `kaimono-sync-v1`。
+- 単体テストは 344 件から 386 件。`npm run build` OK。
+- この作業環境に Chrome が無く、`npm run e2e` と `npm run shots` は実行できていない。e2e に新タブの手順もまだ足していない。次に触る人は、e2e への追加と shots の目視をお願いします。
+
 - 2026-10-31 15:40 JST: フォルダ作成・git init・BRIEF.md 作成。Claude Code (sonnet) に実装を依頼。
 - 2026-10-31 マイルストーン1: Vite 構成、売り場辞書(`src/data/aisles.js`)と分類(`src/lib/categorize.js`)、状態管理(`src/state/store.js`)、アイコン、音声パース、各テスト。
 - 2026-10-31 マイルストーン2: UI 一式（買い物リスト／入力シート／今日買ったもの／定期購入品／マイページ）、e2e(18ステップ)、shots(01〜07 + 確認用 08〜10)。README.md / AGENTS.md 作成。
