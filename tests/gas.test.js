@@ -119,3 +119,11 @@ describe('Apps Script の受け口', () => {
     expect(g.ctx.doGet().text).not.toContain('年賀状');
   });
 });
+
+describe('Code.gs の権限', () => {
+  it('このスプレッドシートだけに触れる印が1行目にある', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('../gas/Code.gs', import.meta.url), 'utf8');
+    expect(src.split('\n')[0].trim()).toBe('/** @OnlyCurrentDoc */');
+  });
+});

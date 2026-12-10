@@ -696,7 +696,11 @@ async function setupSync(url, key) {
   render();
   toast('送っています…');
   const res = await syncer.pushNow();
-  toast(res.ok ? 'スプレッドシートに送りました' : syncErrorText(res.error));
+  toast(res.ok ? 'スプレッドシートに送りました' : syncErrorText(setupError(res.error)));
+}
+/** 手で送ったときに電波があるのに届かないなら、たいていデプロイの設定。そちらを案内する。 */
+function setupError(code) {
+  return code === 'network' && navigator.onLine !== false ? 'reach' : code;
 }
 function syncActions() {
   return {
@@ -715,7 +719,7 @@ function syncActions() {
     },
     'sync-now': async () => {
       const res = await syncer.pushNow();
-      toast(res.ok ? 'スプレッドシートに送りました' : syncErrorText(res.error));
+      toast(res.ok ? 'スプレッドシートに送りました' : syncErrorText(setupError(res.error)));
     },
     'sync-stop': () => {
       openConfirm({
