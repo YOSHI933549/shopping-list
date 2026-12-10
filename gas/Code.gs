@@ -13,11 +13,24 @@
  * - 1回に受け付ける量と1マスの文字数に上限があります。
  * - 「=」「+」「-」「@」で始まる文字は、式として動かないよう先頭に ' を付けます。
  * - 古い送信（savedAt が前回より前）は書き込みません。
+ *
+ * カレンダー（使うときだけ）:
+ * - エディタで setupCalendar を1回実行すると、Googleカレンダーに「やること」カレンダーを作り、
+ *   以後の同期のたびに、期日のある未完了のやることを終日の予定として入れます（前日の朝9時に通知）。
+ * - 触るのは自分で作った「やること」カレンダーの、アプリが入れた予定だけです（印 todoId で見分けます）。
+ * - 済んだ・消した・期日を外したやることの予定は消し、名前や期日が変われば直します。
+ * - やめるときは stopCalendar を実行します（カレンダーと予定は残るので、要らなければカレンダー側で消します）。
+ * - カレンダーで失敗しても、シートへの保存は成功のままにします。
  */
 
 var MAX_BODY = 2000000;
 var MAX_ROWS = 3000;
 var MAX_CELL = 2000;
+
+var CALENDAR_NAME = 'やること';
+var CALENDAR_REMIND_MIN = 15 * 60; // 終日の予定は0時始まりなので、15時間前 = 前日の朝9時
+var CALENDAR_MAX = 300;
+var CALENDAR_TAG = 'todoId';
 
 var SHEETS = [
   {
@@ -93,7 +106,8 @@ function handle_(text) {
       ['説明', 'このシートはアプリが丸ごと書き直します。ここで直してもアプリには戻りません。'],
     ]);
     props.setProperty('LAST_SAVED_AT', body.savedAt);
-    return { ok: true };
+    var cal = syncCalendar_(body.todos);
+    return cal ? { ok: true, calendar: cal } : { ok: true };
   } finally {
     lock.releaseLock();
   }
@@ -128,4 +142,80 @@ function writeSheet_(book, name, head, rows) {
   range.setNumberFormat('@');
   range.setValues(all);
   sheet.setFrozenRows(1);
+}
+
+// ---- カレンダー ----
+
+/** エディタで1回実行する。カレンダーの許可を求められたら、自分のアカウントで許可する。 */
+function setupCalendar() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('CALENDAR_ID');
+  var cal = id ? CalendarApp.getCalendarById(id) : null;
+  if (!cal) {
+    cal = CalendarApp.createCalendar(CALENDAR_NAME, { summary: '買い物リストアプリのやること（期日のあるもの）。アプリが自動で書き直します。' });
+    props.setProperty('CALENDAR_ID', cal.getId());
+  }
+  return '「' + cal.getName() + '」カレンダーにつなぎました。次にアプリで何か変えると、期日のあるやることが入ります。';
+}
+
+/** カレンダーへの書き込みをやめる。カレンダーと予定はそのまま残る。 */
+function stopCalendar() {
+  PropertiesService.getScriptProperties().deleteProperty('CALENDAR_ID');
+  return 'カレンダーへの書き込みをやめました。';
+}
+
+/** やることの期日を予定にそろえる。使っていなければ null、それ以外は 'ok' / 'missing' / 'error'。 */
+function syncCalendar_(todos) {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('CALENDAR_ID');
+  if (!id) return null;
+  try {
+    var cal = CalendarApp.getCalendarById(id);
+    if (!cal) return 'missing';
+    var tz = Session.getScriptTimeZone();
+    var want = {};
+    var count = 0;
+    for (var i = 0; i < todos.length && count < CALENDAR_MAX; i++) {
+      var t = todos[i];
+      if (!t || typeof t !== 'object' || typeof t.id !== 'string' || !t.id || want[t.id]) continue;
+      if (t.status === '済み' || typeof t.due !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.due)) continue;
+      var title = typeof t.text === 'string' ? t.text.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+      if (!title) continue;
+      want[t.id] = { due: t.due, title: title, memo: typeof t.memo === 'string' ? t.memo.slice(0, MAX_CELL) : '' };
+      count++;
+    }
+    var events = cal.getEvents(new Date(2000, 0, 1), new Date(2100, 0, 1));
+    var seen = {};
+    for (var j = 0; j < events.length; j++) {
+      var ev = events[j];
+      var tid = ev.getTag(CALENDAR_TAG);
+      if (!tid) continue; // 自分で足した予定には触れない
+      var w = want[tid];
+      if (!w || seen[tid]) { ev.deleteEvent(); continue; }
+      seen[tid] = true;
+      if (ev.getTitle() !== w.title) ev.setTitle(w.title);
+      if (ev.getDescription() !== describe_(w)) ev.setDescription(describe_(w));
+      var day = ev.isAllDayEvent() ? Utilities.formatDate(ev.getAllDayStartDate(), tz, 'yyyy-MM-dd') : '';
+      if (day !== w.due) ev.setAllDayDate(toDate_(w.due));
+    }
+    for (var k in want) {
+      if (!Object.prototype.hasOwnProperty.call(want, k) || seen[k]) continue;
+      var made = cal.createAllDayEvent(want[k].title, toDate_(want[k].due), { description: describe_(want[k]) });
+      made.setTag(CALENDAR_TAG, k);
+      made.removeAllReminders();
+      made.addPopupReminder(CALENDAR_REMIND_MIN);
+    }
+    return 'ok';
+  } catch (err) {
+    return 'error';
+  }
+}
+
+function describe_(w) {
+  return '買い物リストアプリのやること（期日 ' + w.due + '）' + (w.memo ? '\n' + w.memo : '');
+}
+
+function toDate_(ymd) {
+  var p = ymd.split('-');
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
 }
