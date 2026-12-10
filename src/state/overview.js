@@ -39,7 +39,6 @@ export function overviewData(state, now = new Date()) {
     boughtToday: (state.bought || []).filter((b) => b.boughtDate === today).length,
     memos: memos.slice(0, MEMO_PREVIEW),
     memoCount: memos.length,
-    regulars: (state.regulars || []).map((r) => r.name),
     doneToday: (state.todos || []).filter((t) => t.doneDate === ymd(now)).length,
   };
 }

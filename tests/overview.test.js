@@ -41,7 +41,7 @@ describe('一覧のまとめ', () => {
     expect(d.shoppingCount).toBe(3);
     expect(d.shopping[0]).toMatchObject({ name: s.stores[0].name, items: ['牛乳', '卵'] });
     expect(d.memoCount).toBe(1);
-    expect(d.regulars).toEqual(['お米']);
+    expect(d).not.toHaveProperty('regulars');
   });
 
   it('メモは5件まで出し、残りは件数にする', () => {
@@ -63,7 +63,8 @@ describe('一覧の描画', () => {
     let s = sample();
     s = addTodo(s, { text: '<i>x</i>', bucket: 'week' }, NOW).state;
     const html = renderOverview(s, NOW);
-    for (const id of ['todo', 'list', 'memo', 'regular']) expect(html).toContain(`data-action="tab" data-id="${id}"`);
+    for (const id of ['todo', 'list', 'memo']) expect(html).toContain(`data-action="tab" data-id="${id}"`);
+    expect(html).not.toContain('ov-regular');
     expect(html).toContain('data-testid="ov-urgent"');
     expect(html).toContain('過ぎています');
     expect(html).toContain('旅行の候補');
