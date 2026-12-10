@@ -1,0 +1,51 @@
+// 一覧ページ用のまとめ（純粋関数）。描画は src/ui/overview.js。
+import { todoGroups, dueLabel, memoGroups, ymd } from './notes.js';
+import { localDate } from './store.js';
+
+export const MEMO_PREVIEW = 5;
+
+/** 期日が過ぎた・3日以内のやることを「気をつける」にまとめ、残りを今週・いつかに分ける。 */
+export function overviewData(state, now = new Date()) {
+  const g = todoGroups(state);
+  const tag = (t) => ({ ...t, label: dueLabel(t.due, now) });
+  const all = g.week.concat(g.someday).map(tag);
+  const urgent = all
+    .filter((t) => t.label && (t.label.tone === 'late' || t.label.tone === 'soon'))
+    .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+  const urgentIds = new Set(urgent.map((t) => t.id));
+  const week = all.filter((t) => t.bucket !== 'someday' && !urgentIds.has(t.id));
+  const someday = all.filter((t) => t.bucket === 'someday' && !urgentIds.has(t.id));
+
+  const stores = state.stores || [];
+  const shopping = [];
+  for (const s of stores) {
+    const names = (state.items || []).filter((i) => i.storeId === s.id).map((i) => i.name);
+    if (names.length) shopping.push({ id: s.id, name: s.name, items: names });
+  }
+  const known = new Set(stores.map((s) => s.id));
+  const stray = (state.items || []).filter((i) => !known.has(i.storeId)).map((i) => i.name);
+  if (stray.length) shopping.push({ id: '', name: '未設定', items: stray });
+
+  const memos = memoGroups(state).open;
+  const today = localDate(now);
+  return {
+    today,
+    urgent,
+    week,
+    someday,
+    lateCount: urgent.filter((t) => t.label.tone === 'late').length,
+    shopping,
+    shoppingCount: (state.items || []).length,
+    boughtToday: (state.bought || []).filter((b) => b.boughtDate === today).length,
+    memos: memos.slice(0, MEMO_PREVIEW),
+    memoCount: memos.length,
+    regulars: (state.regulars || []).map((r) => r.name),
+    doneToday: (state.todos || []).filter((t) => t.doneDate === ymd(now)).length,
+  };
+}
+
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+/** 「12月10日（木）」 */
+export function longDate(now = new Date()) {
+  return `${now.getMonth() + 1}月${now.getDate()}日（${WEEKDAYS[now.getDay()]}）`;
+}
