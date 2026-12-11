@@ -1,17 +1,19 @@
 import { icon } from '../lib/icons.js';
-import { BUCKETS, todoGroups, dueLabel, shortDate } from '../state/notes.js';
+import { BUCKETS, todoGroups, dueLabel, shortDate, ymd } from '../state/notes.js';
+import { monthGrid, todosOn, dayLabel, ymOf } from '../state/calendar.js';
 import { esc } from './util.js';
 
+// 期日の文字はボタン。押すとカレンダーでその日が開く。
 function dueHtml(todo, now) {
   const d = dueLabel(todo.due, now);
-  return d ? `<span class="due${d.tone ? ' ' + d.tone : ''}">${esc(d.text)}</span>` : '';
+  return d ? `<button type="button" class="due${d.tone ? ' ' + d.tone : ''}" data-action="todo-due-jump" data-id="${esc(todo.due)}" aria-label="${esc(d.text)}。カレンダーでこの日を開く">${esc(d.text)}</button>` : '';
 }
 
-function row(todo, now, armId) {
+function row(todo, now, armId, opts = {}) {
   const memo = todo.memo ? `<span class="memo">メモ：${esc(todo.memo)}</span>` : '';
   const armed = armId === todo.id;
   const del = `<button type="button" class="row-del${armed ? ' arm' : ''}" data-action="delete-todo" data-id="${esc(todo.id)}" aria-label="${esc(todo.text)}を${armed ? '消しますか' : '消す'}">${armed ? '消す？' : '消す'}</button>`;
-  return `<div class="row todo" data-row="${esc(todo.id)}" data-swipe="todo"><div class="nm" data-action="edit-todo" data-id="${esc(todo.id)}">${esc(todo.text)}${dueHtml(todo, now)}${memo}</div>` +
+  return `<div class="row todo" data-row="${esc(todo.id)}" data-swipe="todo"><div class="nm" data-action="edit-todo" data-id="${esc(todo.id)}">${esc(todo.text)}${opts.noDue ? '' : dueHtml(todo, now)}${memo}</div>` +
     `${del}<button class="ck" data-action="check-todo" data-id="${esc(todo.id)}" aria-label="${esc(todo.text)}を済んだことにする"></button></div>`;
 }
 
@@ -20,17 +22,45 @@ function card(title, testid, list, now, armId, emptyText) {
   return `<section class="card" data-testid="${testid}"><div class="store">${esc(title)}<small>${list.length}件</small></div>${body}</section>`;
 }
 
+function viewSwitch(view) {
+  const b = (id, label) => `<button type="button" class="pill${view === id ? ' on' : ''}" data-action="todo-view" data-id="${id}" aria-pressed="${view === id}">${label}</button>`;
+  return `<div class="vsw" role="group" aria-label="見かた" data-testid="todo-view">${b('list', 'リスト')}${b('cal', 'カレンダー')}</div>`;
+}
+
+function calendarHtml(state, ui, now, arm) {
+  const today = ymd(now);
+  const sel = ui.calDay || today;
+  const g = monthGrid(state, ui.calMonth || ymOf(sel), sel, now);
+  const cells = g.cells.map((c) => {
+    if (!c) return '<span class="cal-x"></span>';
+    const cls = `cal-d${c.today ? ' today' : ''}${c.selected ? ' sel' : ''}${c.late ? ' late' : ''}`;
+    const dots = '<i></i>'.repeat(Math.min(c.count, 3));
+    return `<button type="button" class="${cls}" data-action="cal-day" data-id="${c.date}" aria-label="${esc(dayLabel(c.date))}${c.today ? ' 今日' : ''} ${c.count}件" aria-pressed="${c.selected}"><span>${c.day}</span><span class="cal-dots">${dots}</span></button>`;
+  }).join('');
+  const back = g.ym !== ymOf(today) || sel !== today
+    ? '<button type="button" class="btn-ghost" data-action="cal-today">今日</button>' : '<span class="cal-sp"></span>';
+  const list = todosOn(state, sel);
+  const rows = list.length ? list.map((t) => row(t, now, arm, { noDue: true })).join('') : '<div class="hint">この日が期日のやることはありません</div>';
+  return `<section class="cal" data-testid="todo-cal"><div class="cal-head"><button type="button" class="cal-nav" data-action="cal-prev" aria-label="前の月">‹</button><b>${esc(g.label)}</b><button type="button" class="cal-nav" data-action="cal-next" aria-label="次の月">›</button>${back}</div>
+<div class="cal-grid cal-wd" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+<div class="cal-grid">${cells}</div></section>
+<section class="card" data-testid="cal-day"><div class="store">${esc(dayLabel(sel))}${sel === today ? ' 今日' : ''}<small>${list.length}件</small></div>${rows}
+<button type="button" class="cal-add" data-action="open-todo-add-on" data-id="${esc(sel)}">＋ この日が期日のやることを書く</button></section>`;
+}
+
 export function renderTodo(state, ui, now = new Date()) {
   const g = todoGroups(state);
   const arm = ui.armDelete || null;
+  const view = ui.todoView === 'cal' ? 'cal' : 'list';
   const late = g.week.concat(g.someday).filter((t) => dueLabel(t.due, now)?.tone === 'late').length;
   const lateNote = late ? `<p class="nudge" data-testid="late-note">期日を過ぎたものが ${late}件あります。</p>` : '';
   const empty = !g.week.length && !g.someday.length;
-  const main = empty
-    ? `<div class="empty">${icon('todo', 56)}<b>やることはありません</b><p>右下の赤いペンのボタンで、<br>今週やることを書いてみよう。</p></div>`
-    : `${lateNote}${card('今週やること', 'todo-week', g.week, now, arm, '今週のぶんはありません')}${card('いつかやること', 'todo-someday', g.someday, now, arm, 'まだありません')}`;
+  let main;
+  if (view === 'cal') main = `${lateNote}${calendarHtml(state, ui, now, arm)}`;
+  else if (empty) main = `<div class="empty">${icon('todo', 56)}<b>やることはありません</b><p>右下の赤いペンのボタンで、<br>今週やることを書いてみよう。</p></div>`;
+  else main = `${lateNote}${card('今週やること', 'todo-week', g.week, now, arm, '今週のぶんはありません')}${card('いつかやること', 'todo-someday', g.someday, now, arm, 'まだありません')}`;
   const bar = g.done.length ? `<button class="done-bar" data-action="open-done" data-testid="done-bar"><span>済んだこと</span><span>${g.done.length}件 ›</span></button>` : '';
-  return `<header><h1>やること</h1></header>
+  return `<header class="todo-head"><h1>やること</h1>${viewSwitch(view)}</header>
 <main data-scroll>${main}</main>
 <div class="dock">${bar}<div class="fabs"><button class="fab red" data-action="open-todo-add" aria-label="やることを書く">${icon('pencil', 26)}</button></div></div>`;
 }

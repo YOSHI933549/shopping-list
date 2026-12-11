@@ -288,3 +288,23 @@ textarea.field{width:100%;min-height:96px;font-size:12px;font-family:ui-monospac
 .badge{position:absolute;top:-5px;left:calc(100% - 9px);min-width:19px;height:19px;padding:0 4px;display:flex;align-items:center;justify-content:center;
  border:1.5px solid var(--red);border-radius:10px 9px 10px 8px;background:#fffdf8;color:var(--red);font-size:11.5px;font-weight:600;line-height:1;
  font-variant-numeric:tabular-nums;box-shadow:1px 1px 0 rgba(43,39,36,.12);pointer-events:none}
+/* やること: リスト／カレンダー */
+.todo-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vsw{display:flex;gap:6px;flex:none}
+.vsw .pill{min-height:34px}
+.row .due[data-action]{text-align:left;padding:2px 0;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+.cal{margin-bottom:12px}
+.cal-head{display:flex;align-items:center;gap:4px;font-size:17px}
+.cal-head b{font-weight:600;min-width:7.5em;text-align:center}
+.cal-nav{width:44px;height:38px;font-size:22px;line-height:1}
+.cal-head .btn-ghost,.cal-sp{margin-left:auto}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.cal-wd{margin:4px 0 3px;font-size:11.5px;color:var(--ink2);text-align:center}
+.cal-d{height:48px;display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:6px;font-size:15px;border:1.5px solid var(--line);border-radius:10px 8px 11px 9px;background:rgba(255,253,248,.85)}
+.cal-d.today{border:2px solid var(--red);font-weight:600}
+.cal-d.sel{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.cal-dots{height:7px;display:flex;gap:3px;justify-content:center}
+.cal-dots i{display:block;width:6px;height:6px;border-radius:50%;background:var(--ink)}
+.cal-d.late .cal-dots i{background:#8f2d2d}
+.cal-d.sel .cal-dots i{background:var(--paper)}
+.cal-add{display:block;width:100%;margin:6px 0 8px;min-height:40px;border:1.5px solid var(--red);color:#8f2d2d;border-radius:12px 10px 13px 11px;font-size:14px;background:#fffdf8}
