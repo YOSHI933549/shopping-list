@@ -352,6 +352,17 @@ describe('スマホへの通知', () => {
     g.ctx.stopPush();
     expect(g.p.triggers).toHaveLength(0);
   });
+
+  it('エディタで実行したときの結果は実行ログにも出す（戻り値は画面に出ないため）', () => {
+    const g = loadPush();
+    const logs = [];
+    g.ctx.console = { log: (m) => logs.push(m) };
+    const msg = g.ctx.sendTestPush();
+    expect(msg).toContain('新しいバージョンでデプロイ');
+    g.ctx.setupPush();
+    expect(logs[0]).toBe(msg);
+    expect(logs[1]).toContain('毎日 7時ごろと 20時ごろに');
+  });
 });
 
 function vmRun(ctx, src) {

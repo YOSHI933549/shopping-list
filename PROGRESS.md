@@ -6,6 +6,11 @@
 
 # PROGRESS
 
+## 2026-12-11 通知の設定でつまずいたところを直す
+- Apps Script のエディタで setupPush / stopPush / sendTestPush を「実行」しても戻り値は画面に出ないので、実行ログにも書く（say_）。
+- README: ホーム画面に入れ直したアイコンは Safari と別の保存場所で空から始まること、データの移し方と同期のつなぎ直し、「通知の返事がありません」のときはデプロイを新バージョンにすることを書いた。
+- 単体テスト 432 件。check / e2e / build はこの環境では未実行。
+
 ## 2026-12-11 スマホに通知（Firebase Cloud Messaging）
 - ホーム画面のアプリに、期日のあるやることを直接知らせる。朝7時ごろ（今日が期日・期日を過ぎたもの）と夜20時ごろ（明日が期日）。送るのは本人の Apps Script の時刻の仕掛け（setupPush で作る pushDue）。シート「やること」を読み、FCM HTTP v1 で送る。通行証はサービスアカウントの鍵（スクリプト プロパティ FCM_SERVICE_ACCOUNT）で作る。使えない番号（UNREGISTERED）は外す。
 - アプリ側: manifest.webmanifest と通知だけを受け持つ sw.js（fetch には触らない）、アイコン PNG。マイページ「スマホに通知」に firebaseConfig と鍵ペアを貼ってオン。端末の番号は同期の送信に push として添え、Apps Script が PUSH_TOKENS に5台まで覚える。オンにした直後は push.test で1通ためし送り。Firebase の部品は使うときだけ gstatic（13.5.0）から読む。番号は1日1回作り直して確かめる。

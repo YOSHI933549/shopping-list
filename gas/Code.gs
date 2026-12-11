@@ -241,29 +241,35 @@ var PUSH_MAX_TOKENS = 5;
 var PUSH_MAX_NAMES = 3;
 var PUSH_TOKEN_RE = /^[A-Za-z0-9_:\-]{20,4096}$/;
 
+/** エディタで「実行」したときは戻り値が出ないので、実行ログにも書く。 */
+function say_(msg) {
+  if (typeof console !== 'undefined' && console.log) console.log(msg);
+  return msg;
+}
+
 /** エディタで1回実行する。鍵を確かめ、毎朝・毎晩の時刻に pushDue が動くようにする。 */
 function setupPush() {
   var sa = serviceAccount_();
-  if (!sa) return 'スクリプト プロパティに FCM_SERVICE_ACCOUNT（サービスアカウントの鍵のJSON）を入れてください。';
+  if (!sa) return say_('スクリプト プロパティに FCM_SERVICE_ACCOUNT（サービスアカウントの鍵のJSON）を入れてください。');
   removePushTriggers_();
   for (var i = 0; i < PUSH_HOURS.length; i++) {
     ScriptApp.newTrigger(PUSH_HANDLER).timeBased().atHour(PUSH_HOURS[i]).everyDays(1).inTimezone(PUSH_TZ).create();
   }
-  return '毎日 ' + PUSH_HOURS.join('時ごろと ') + '時ごろに、期日を確かめて通知します（Firebase: ' + sa.project_id + '）。';
+  return say_('毎日 ' + PUSH_HOURS.join('時ごろと ') + '時ごろに、期日を確かめて通知します（Firebase: ' + sa.project_id + '）。');
 }
 
 /** 時刻で送るのをやめる。端末の登録と鍵は残すので、setupPush でまた始められる。 */
 function stopPush() {
   removePushTriggers_();
-  return '時刻での通知をやめました。';
+  return say_('時刻での通知をやめました。');
 }
 
 /** つないだ端末へ、ためしに1通送る。 */
 function sendTestPush() {
   var tokens = pushTokens_(PropertiesService.getScriptProperties());
-  if (!tokens.length) return 'まだ端末がつながっていません。アプリのマイページで通知をオンにしてください。';
+  if (!tokens.length) return say_('まだ端末がつながっていません。アプリのマイページで通知をオンにし、ウェブアプリを新しいバージョンでデプロイしたか確かめてください。');
   var r = sendPushAll_({ title: '通知のテスト', body: 'アプリからの通知が届きました。' });
-  return '送った: ' + r.sent + ' 台、失敗: ' + r.failed + ' 台' + (r.error ? '（' + r.error + '）' : '');
+  return say_('送った: ' + r.sent + ' 台、失敗: ' + r.failed + ' 台' + (r.error ? '（' + r.error + '）' : ''));
 }
 
 /** 時刻の仕掛けから呼ばれる。 */
