@@ -3,6 +3,7 @@ import { esc } from './util.js';
 import { icon } from '../lib/icons.js';
 import { historySection } from './history.js';
 import { syncSection } from './sync.js';
+import { pushSection } from './push.js';
 import { showRegularTab } from '../state/overview.js';
 
 function historyPreviewHtml(preview) {
@@ -33,6 +34,7 @@ export function renderMypage(state, ui, version) {
 <button class="toggle" data-action="regular-tab" role="switch" aria-checked="${showRegularTab(state)}">定期購入品のタブを出す<span class="sw${showRegularTab(state) ? ' on' : ''}"></span></button>
 <p class="note">消していても、登録した定期購入品は残っています。出すと、前のとおり使えます。</p></section>
 ${syncSection(ui.syncCfg, ui)}
+${pushSection(ui.pushCfg, { syncOn: !!ui.syncCfg?.enabled, support: ui.pushSupport, permission: ui.pushPermission, busy: ui.pushBusy })}
 <section class="sec" id="export-sec"><h2>データの書き出し<small>バックアップ用</small></h2>
 <div class="btnrow" style="margin-top:0"><button class="btn" data-action="export-file">ファイルに保存</button><button class="btn" data-action="export-show">テキストを表示</button></div>
 ${ui.exportText ? `<textarea class="field" id="export-text" readonly style="margin-top:8px">${esc(ui.exportText)}</textarea><div class="btnrow"><button class="btn sm" data-action="export-copy">コピー</button></div>` : ''}

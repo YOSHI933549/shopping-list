@@ -52,7 +52,7 @@ export function makeSyncKey(cryptoImpl = globalThis.crypto) {
 const BUCKET_NAME = { week: '今週', someday: 'いつか' };
 
 /** シートの列と同じ順の行にする。読み手（Claude）が見やすいよう日本語の値にする。 */
-export function buildPayload(state, key, now = new Date()) {
+export function buildPayload(state, key, now = new Date(), extra = null) {
   const todos = (state.todos || []).map((t) => ({
     id: t.id,
     text: t.text,
@@ -78,7 +78,10 @@ export function buildPayload(state, key, now = new Date()) {
     price: Number.isInteger(i.price) ? i.price : '',
     addedAt: i.addedAt || '',
   }));
-  return { v: PAYLOAD_VERSION, key, savedAt: now.toISOString(), todos, memos, items };
+  const out = { v: PAYLOAD_VERSION, key, savedAt: now.toISOString(), todos, memos, items };
+  // 通知をつないでいるときだけ、端末の通知用の番号を添える
+  if (extra?.push) out.push = extra.push;
+  return out;
 }
 
 // ---- 設定と状態（別キー） ----
@@ -140,7 +143,7 @@ export async function readAnswer(res) {
   }
   try {
     const j = JSON.parse(text);
-    if (j && j.ok === true) return { ok: true };
+    if (j && j.ok === true) return typeof j.push === 'string' ? { ok: true, push: j.push } : { ok: true };
     if (j && typeof j.error === 'string') return { ok: false, error: j.error };
   } catch { /* HTML のログイン画面などは JSON でない */ }
   return { ok: false, error: 'answer' };
@@ -154,6 +157,7 @@ export async function readAnswer(res) {
 export function createSyncer({
   storage = globalThis.localStorage,
   getState,
+  getExtra = () => null,
   fetchImpl = (...a) => globalThis.fetch(...a),
   now = () => new Date(),
   isOnline = () => globalThis.navigator?.onLine !== false,
@@ -180,7 +184,7 @@ export function createSyncer({
     timer = setTimer(() => { timer = null; send(); }, ms);
   };
 
-  async function send() {
+  async function send(once = null) {
     const c = config();
     if (!c || !c.enabled) return { ok: false, error: 'off' };
     if (!isOnline()) return { ok: false, error: 'network' };
@@ -188,7 +192,8 @@ export function createSyncer({
     sending = true;
     let result;
     try {
-      const body = JSON.stringify(buildPayload(getState(), c.key, now()));
+      const extra = { ...(getExtra() || {}), ...(once || {}) };
+      const body = JSON.stringify(buildPayload(getState(), c.key, now(), extra));
       // text/plain にすると、ブラウザの事前確認（preflight）なしで Apps Script に届く。
       const res = await fetchImpl(c.url, {
         method: 'POST', body, redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -224,9 +229,10 @@ export function createSyncer({
       if (sending) { again = true; return; }
       schedule(DEBOUNCE_MS);
     },
-    pushNow() {
+    /** once: この1回だけ添える中身（通知のためし送りなど）。 */
+    pushNow(once = null) {
       if (timer) { clearTimer(timer); timer = null; }
-      return send();
+      return send(once);
     },
     /** 開いたとき・電波が戻ったとき。未送信があれば送る。 */
     resume() {

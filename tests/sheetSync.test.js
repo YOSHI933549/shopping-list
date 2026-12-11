@@ -73,6 +73,29 @@ describe('送る中身', () => {
   });
 });
 
+describe('通知の番号を添える', () => {
+  it('extra に push があるときだけ payload に入る', () => {
+    const s = S.initialState();
+    expect(buildPayload(s, KEY_OK, new Date('2026-12-10T13:00:00Z'))).not.toHaveProperty('push');
+    expect(buildPayload(s, KEY_OK, new Date('2026-12-10T13:00:00Z'), { push: { token: 't', on: true } }).push).toEqual({ token: 't', on: true });
+  });
+
+  it('返事の push を読み、pushNow の1回だけの中身も送る', async () => {
+    expect(await readAnswer(answer({ ok: true, push: 'sent' }))).toEqual({ ok: true, push: 'sent' });
+    const storage = memStorage();
+    const bodies = [];
+    const syncer = createSyncer({
+      storage, getState: () => S.initialState(), getExtra: () => ({ push: { token: 'abc', on: true } }),
+      fetchImpl: async (url, opts) => { bodies.push(JSON.parse(opts.body)); return answer({ ok: true }); },
+    });
+    syncer.setup(URL_OK, KEY_OK);
+    await syncer.pushNow({ push: { token: 'abc', on: true, test: true } });
+    await syncer.pushNow();
+    expect(bodies[0].push).toEqual({ token: 'abc', on: true, test: true });
+    expect(bodies[1].push).toEqual({ token: 'abc', on: true });
+  });
+});
+
 describe('同期係', () => {
   const setup = (fetchImpl, { online = true } = {}) => {
     const storage = memStorage();
