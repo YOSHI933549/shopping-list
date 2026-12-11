@@ -22,6 +22,7 @@ import { parseSpoken, speechSupported, listen } from './lib/speech.js';
 import { itemSuggestions } from './lib/suggest.js';
 import { esc } from './ui/util.js';
 import * as N from './state/notes.js';
+import * as C from './state/calendar.js';
 import { renderTodo, todoAddSheetHtml, todoEditSheetHtml, doneSheetHtml, bucketPills, todoRecent } from './ui/todo.js';
 import { renderMemo } from './ui/memo.js';
 import { renderOverview } from './ui/overview.js';
@@ -42,7 +43,7 @@ const ui = {
   tab: 'home', filter: 'all', sheet: null, sheetStore: null, sheetAdded: [], memoOpen: false, exportText: '',
   receipt: null, nudge: openingNudge?.message || '', nudgeAction: openingNudge ? 'open-history-export' : 'open-export',
   goodsPick: null, historyPreview: null,
-  todoBucket: 'week', todoAdded: [], todoMemoOpen: false, editBucket: 'week', memoShowSorted: false, syncKeyDraft: '', syncCfg: null,
+  todoBucket: 'week', todoAdded: [], todoView: 'list', calMonth: null, calDay: null, todoMemoOpen: false, editBucket: 'week', memoShowSorted: false, syncKeyDraft: '', syncCfg: null,
   pushCfg: null, pushSupport: { ok: true }, pushPermission: 'default', pushBusy: false,
   armDelete: null, undo: null, purchaseOpen: false, purchaseItem: null, purchasePeriod: 'all', purchaseStore: 'all', purchaseQuery: '',
 };
@@ -560,11 +561,13 @@ function refreshTodoSheet() {
   overlay.querySelector('#todo-input').placeholder = ui.todoBucket === 'someday' ? 'いつかやること' : '今週やること';
   overlay.querySelector('#todo-memo-wrap').classList.toggle('hidden', !ui.todoMemoOpen);
 }
-function openTodoAdd() {
+function openTodoAdd(dueFor = '') {
   ui.sheet = 'todo-add';
   ui.todoAdded = [];
   ui.todoMemoOpen = false;
+  ui.todoDuePreset = typeof dueFor === 'string' ? dueFor : '';
   overlay.innerHTML = todoAddSheetHtml();
+  overlay.querySelector('#todo-due').value = ui.todoDuePreset;
   refreshTodoSheet();
   overlay.querySelector('#todo-input').focus();
 }
@@ -581,7 +584,7 @@ function addTodoFromSheet() {
   saveState();
   ui.todoAdded.push(r.todo.id);
   input.value = '';
-  due.value = '';
+  due.value = ui.todoDuePreset || '';
   memo.value = '';
   ui.todoMemoOpen = false;
   render();
@@ -648,6 +651,13 @@ function deleteNow(kind, id) {
   commit(k.remove(state, id));
   showUndo(item, index, kind);
 }
+// 月を動かしたら、今月なら今日を、ほかの月なら1日を選ぶ
+function moveCalMonth(n) {
+  const today = N.ymd();
+  ui.calMonth = C.addMonths(ui.calMonth || C.ymOf(ui.calDay || today), n);
+  ui.calDay = ui.calMonth === C.ymOf(today) ? today : `${ui.calMonth}-01`;
+  render();
+}
 function todoActions() {
   return {
     'open-todo-add': openTodoAdd,
@@ -675,6 +685,24 @@ function todoActions() {
       refreshTodoSheet();
       overlay.querySelector('#todo-input')?.focus();
     },
+    // リスト／カレンダーの切り替えと、カレンダーの操作
+    'todo-view': (id) => {
+      ui.todoView = id === 'cal' ? 'cal' : 'list';
+      render();
+      view.querySelector('[data-scroll]')?.scrollTo(0, 0);
+    },
+    'todo-due-jump': (id) => {
+      ui.todoView = 'cal';
+      ui.calDay = id;
+      ui.calMonth = C.ymOf(id);
+      render();
+      view.querySelector('[data-scroll]')?.scrollTo(0, 0);
+    },
+    'cal-day': (id) => { ui.calDay = id; render(); },
+    'cal-prev': () => moveCalMonth(-1),
+    'cal-next': () => moveCalMonth(1),
+    'cal-today': () => { ui.calDay = N.ymd(); ui.calMonth = C.ymOf(ui.calDay); render(); },
+    'open-todo-add-on': (id) => openTodoAdd(id || ''),
     'check-todo': checkTodoRow,
     'edit-todo': openTodoEdit,
     'save-todo': saveTodoEdit,
