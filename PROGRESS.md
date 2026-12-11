@@ -6,6 +6,11 @@
 
 # PROGRESS
 
+## 2026-12-11 スマホに通知（Firebase Cloud Messaging）
+- ホーム画面のアプリに、期日のあるやることを直接知らせる。朝7時ごろ（今日が期日・期日を過ぎたもの）と夜20時ごろ（明日が期日）。送るのは本人の Apps Script の時刻の仕掛け（setupPush で作る pushDue）。シート「やること」を読み、FCM HTTP v1 で送る。通行証はサービスアカウントの鍵（スクリプト プロパティ FCM_SERVICE_ACCOUNT）で作る。使えない番号（UNREGISTERED）は外す。
+- アプリ側: manifest.webmanifest と通知だけを受け持つ sw.js（fetch には触らない）、アイコン PNG。マイページ「スマホに通知」に firebaseConfig と鍵ペアを貼ってオン。端末の番号は同期の送信に push として添え、Apps Script が PUSH_TOKENS に5台まで覚える。オンにした直後は push.test で1通ためし送り。Firebase の部品は使うときだけ gstatic（13.5.0）から読む。番号は1日1回作り直して確かめる。
+- 純粋な部分は src/lib/push.js（テスト tests/push.test.js）、Apps Script は tests/gas.test.js に足した。単体テスト 431 件（node の test で、vitest の代わりの薄い層を使って実行）。この作業環境は node_modules と Chrome が無く、check / e2e / shots / build は未実行。iPhone での届き方も未確認。
+
 ## 2026-12-11 めくりをやめて、左へドラッグで消す
 - 本人の希望で角めくりをやめた。行（data-swipe）を左へドラッグすると指についてずれ、少し浮く（scale 1.03・上へ3px・影）。幅の40%以上、または素早く左へはらって離すと、左へ滑って高さを縮めてから消す（「元に戻す」5秒は同じ）。手前で離すと戻る。下の「消す」の帯は、離せば消える位置で赤く塗る。
 - 計算は src/lib/swipe.js（テスト tests/swipe.test.js）、タッチと見た目は src/ui/swipeDelete.js。pageCurl のファイルは消した。件数バッジはそのまま。

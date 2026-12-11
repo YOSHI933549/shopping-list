@@ -29,6 +29,10 @@ import { shouldReturnHome, showRegularTab, tabBadges, badgeText } from './state/
 import { attachSwipeDelete } from './ui/swipeDelete.js';
 import { syncStatusText } from './ui/sync.js';
 import { createSyncer, makeSyncKey, syncErrorText } from './lib/sheetSync.js';
+import {
+  checkVapidKey, needsRefresh, parseFirebaseConfig, pushPayload, pushResultText, pushSupport, readPushConfig, writePushConfig,
+} from './lib/push.js';
+import { disablePush, enablePush, fetchToken, permissionNow } from './lib/pushClient.js';
 
 const opened = S.load();
 let state = opened.problem?.scope === 'list' ? opened.state : S.pruneBought(opened.state);
@@ -39,6 +43,7 @@ const ui = {
   receipt: null, nudge: openingNudge?.message || '', nudgeAction: openingNudge ? 'open-history-export' : 'open-export',
   goodsPick: null, historyPreview: null,
   todoBucket: 'week', todoAdded: [], todoMemoOpen: false, editBucket: 'week', memoShowSorted: false, syncKeyDraft: '', syncCfg: null,
+  pushCfg: null, pushSupport: { ok: true }, pushPermission: 'default', pushBusy: false,
   armDelete: null, undo: null, purchaseOpen: false, purchaseItem: null, purchasePeriod: 'all', purchaseStore: 'all', purchaseQuery: '',
 };
 const pending = new Set();
@@ -74,6 +79,11 @@ const DELETE_ACTIONS = new Set(['delete-item', 'delete-todo', 'delete-memo']);
 // スプレッドシートへの同期（つないでいるときだけ動く）。保存はこれまでどおり端末の中が先。
 const syncer = createSyncer({
   getState: () => state,
+  // 通知をつないでいれば、端末の通知用の番号も一緒に送る（Apps Script がそこへ送る）
+  getExtra: () => {
+    const p = pushPayload(readPushConfig(localStorage));
+    return p ? { push: p } : null;
+  },
   onChange: (cfg) => {
     const wasOn = !!ui.syncCfg?.enabled;
     ui.syncCfg = cfg;
@@ -125,6 +135,9 @@ function render() {
   const sel = queryFocused ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const boughtCount = S.boughtToday(state).length;
   ui.syncCfg = syncer.config();
+  ui.pushCfg = readPushConfig(localStorage);
+  ui.pushSupport = pushSupport();
+  ui.pushPermission = permissionNow();
   if (ui.tab === 'list') view.innerHTML = renderList(state, ui, { speech, boughtCount, nudge: ui.nudge, nudgeAction: ui.nudgeAction }).html;
   else if (ui.tab === 'regular' && showRegularTab(state)) view.innerHTML = renderRegular(state, ui);
   else if (ui.tab === 'todo') view.innerHTML = renderTodo(state, ui);
@@ -757,6 +770,74 @@ function syncActions() {
   };
 }
 
+// ---- スマホに通知 ----
+const PUSH_ERRORS = {
+  denied: '通知が許可されませんでした。iPhoneの「設定 → 通知 → 買い物リスト」で許可してから、もう一度押してください',
+};
+async function setupPush(firebaseText, vapidText) {
+  const fb = parseFirebaseConfig(firebaseText);
+  if (!fb.ok) { toast(fb.error); return; }
+  const vapid = checkVapidKey(vapidText);
+  if (!vapid.ok) { toast(vapid.error); return; }
+  if (!syncer.config()?.enabled) { toast('先にスプレッドシートとつないでください'); return; }
+  // 貼った値は、うまくいかなくても残す（貼り直さなくてよいように）
+  writePushConfig(localStorage, { firebase: fb.config, vapidKey: vapid.key, enabled: false });
+  ui.pushBusy = true;
+  const asking = enablePush(fb.config, vapid.key); // 許可の確認はボタンの流れのまま出す
+  render();
+  const r = await asking;
+  ui.pushBusy = false;
+  if (!r.ok) {
+    render();
+    toast(PUSH_ERRORS[r.error] || `Firebaseにつなげませんでした（${r.detail}）。設定と鍵ペアを確かめてください`);
+    return;
+  }
+  writePushConfig(localStorage, { firebase: fb.config, vapidKey: vapid.key, token: r.token, tokenAt: new Date().toISOString(), enabled: true });
+  render();
+  toast('通知をオンにしました。ためしに送っています…');
+  await sendPushTest();
+}
+async function sendPushTest() {
+  const p = pushPayload(readPushConfig(localStorage), { test: true });
+  if (!p) return;
+  const res = await syncer.pushNow({ push: p });
+  toast(res.ok ? pushResultText(res.push) : syncErrorText(setupError(res.error)));
+}
+/** 開いたとき、1日に1回、通知用の番号が変わっていないか確かめる。 */
+async function refreshPushToken() {
+  const cfg = readPushConfig(localStorage);
+  if (!needsRefresh(cfg) || permissionNow() !== 'granted' || !pushSupport().ok) return;
+  try {
+    const token = await fetchToken(cfg.firebase, cfg.vapidKey);
+    const cur = readPushConfig(localStorage);
+    if (!cur?.enabled) return;
+    writePushConfig(localStorage, { firebase: cur.firebase, vapidKey: cur.vapidKey, token, tokenAt: new Date().toISOString(), enabled: true });
+    if (token !== cur.token) syncer.touch();
+  } catch { /* 電波がないときなど。次に開いたときにまた確かめる */ }
+}
+function pushActions() {
+  return {
+    'push-test': () => sendPushTest(),
+    'push-stop': () => {
+      openConfirm({
+        title: 'この端末への通知をやめますか',
+        body: 'この端末で通知を受け取るのをやめます。Firebase の設定はこの端末に残すので、あとでまたオンにできます。',
+        okLabel: 'やめる',
+        testid: 'confirm-push-stop',
+        run: async () => {
+          const cur = readPushConfig(localStorage);
+          if (!cur) return;
+          writePushConfig(localStorage, { firebase: cur.firebase, vapidKey: cur.vapidKey, enabled: false, dropToken: cur.token });
+          render();
+          disablePush(cur.firebase);
+          const res = await syncer.pushNow();
+          toast(res.ok ? '通知をやめました' : '通知をやめました。スプレッドシートへは、つながったときに伝えます');
+        },
+      });
+    },
+  };
+}
+
 const actions = {
   tab: (id) => { ui.tab = id; ui.exportText = ''; ui.nudge = ''; render(); },
   'ack-load': () => ackLoad(),
@@ -782,6 +863,7 @@ const actions = {
   ...todoActions(),
   ...memoActions(),
   ...syncActions(),
+  ...pushActions(),
   'ask-clear-checked': () => {
     const items = S.boughtToday(state);
     if (!items.length) return;
@@ -1131,6 +1213,8 @@ document.addEventListener('submit', (e) => {
     addMemoFromForm();
   } else if (f.dataset.form === 'sync') {
     setupSync(String(d.get('url') ?? ''), String(d.get('key') ?? ''));
+  } else if (f.dataset.form === 'push') {
+    setupPush(String(d.get('firebase') ?? ''), String(d.get('vapid') ?? ''));
   } else if (f.dataset.form === 'store') {
     const r = S.addStore(state, d.get('name'));
     if (!r.store) { toast('名前が空か、同じ名前のお店があります'); return; }
@@ -1166,11 +1250,13 @@ attachSwipeDelete(view, {
 
 render();
 syncer.resume();
+setTimeout(refreshPushToken, 3000);
 window.addEventListener('online', () => { syncer.resume(); });
 let hiddenAt = null;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
   syncer.resume();
+  refreshPushToken();
   // ホーム画面のアプリは閉じても裏で残るので、30分以上たって開き直したら一覧から始める
   if (shouldReturnHome(hiddenAt, Date.now()) && ui.tab !== 'home' && !ui.sheet) { ui.tab = 'home'; ui.exportText = ''; ui.nudge = ''; render(); }
   hiddenAt = null;

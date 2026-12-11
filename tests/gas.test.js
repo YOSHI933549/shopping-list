@@ -21,6 +21,7 @@ function load({ key = KEY, lock = true, calendar = null } = {}) {
         };
       },
       setFrozenRows(n) { sh.frozen = n; },
+      getDataRange() { return { getValues: () => sh.values.map((r) => r.slice()) }; },
     };
     sheets.set(name, sh);
     return sh;
@@ -227,3 +228,132 @@ describe('Code.gs の権限', () => {
     expect(src.split('\n')[0].trim()).toBe('/** @OnlyCurrentDoc */');
   });
 });
+
+// ---- スマホへの通知 ----
+const SA = JSON.stringify({ client_email: 'push@kaimono-12345.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n', project_id: 'kaimono-12345' });
+const TOKEN = 'fcmTok_' + 'a'.repeat(150);
+
+function fakePush({ fcmCodes = [], tokenOk = true } = {}) {
+  const fetched = [];
+  const triggers = [];
+  const cache = new Map();
+  const services = {
+    UrlFetchApp: {
+      fetch: (url, opt) => {
+        fetched.push({ url, opt });
+        if (url.startsWith('https://oauth2.googleapis.com/')) {
+          return { getResponseCode: () => (tokenOk ? 200 : 400), getContentText: () => JSON.stringify({ access_token: 'ya29.x' }) };
+        }
+        const code = fcmCodes.length ? fcmCodes.shift() : 200;
+        return { getResponseCode: () => code, getContentText: () => (code === 404 ? '{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}' : '{}') };
+      },
+    },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, v) }) },
+    ScriptApp: {
+      getProjectTriggers: () => [...triggers],
+      deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
+      newTrigger: (fn) => {
+        const t = { fn, getHandlerFunction: () => fn };
+        const b = { timeBased: () => b, atHour: (h) => { t.hour = h; return b; }, everyDays: () => b, inTimezone: (z) => { t.tz = z; return b; }, create: () => { triggers.push(t); return t; } };
+        return b;
+      },
+    },
+    Utilities: {
+      Charset: { UTF_8: 'utf8' },
+      base64EncodeWebSafe: (v) => Buffer.from(typeof v === 'string' ? v : Uint8Array.from(v)).toString('base64url') + '=',
+      computeRsaSha256Signature: () => [1, 2, 3],
+      formatDate: (d, tz, f) => {
+        const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: 'numeric', hourCycle: 'h23' }).formatToParts(d);
+        const g = (t) => p.find((x) => x.type === t).value;
+        return f === 'H' ? String(Number(g('hour'))) : `${g('year')}-${g('month')}-${g('day')}`;
+      },
+    },
+  };
+  const sends = () => fetched.filter((f) => f.url.startsWith('https://fcm.googleapis.com/')).map((f) => JSON.parse(f.opt.payload).message);
+  return { services, fetched, triggers, sends };
+}
+
+function loadPush(opts) {
+  const p = fakePush(opts);
+  const g = load({ calendar: { services: p.services } });
+  g.props.set('FCM_SERVICE_ACCOUNT', SA);
+  return { ...g, p };
+}
+
+describe('スマホへの通知', () => {
+  it('同期に添えた番号を覚え、on:false で外す。形の悪い番号は無視', () => {
+    const g = loadPush();
+    expect(g.post(payload({ push: { token: TOKEN, on: true } }))).toEqual({ ok: true });
+    expect(JSON.parse(g.props.get('PUSH_TOKENS')).map((x) => x.t)).toEqual([TOKEN]);
+    g.post(payload({ savedAt: '2026-12-10T14:00:00.000Z', push: { token: 'bad token!', on: true } }));
+    expect(JSON.parse(g.props.get('PUSH_TOKENS'))).toHaveLength(1);
+    g.post(payload({ savedAt: '2026-12-10T15:00:00.000Z', push: { token: TOKEN, on: false } }));
+    expect(JSON.parse(g.props.get('PUSH_TOKENS'))).toEqual([]);
+  });
+
+  it('合言葉が違えば番号も覚えない', () => {
+    const g = loadPush();
+    g.post(payload({ key: 'x'.repeat(43), push: { token: TOKEN, on: true } }));
+    expect(g.props.has('PUSH_TOKENS')).toBe(false);
+  });
+
+  it('test を頼まれたら、その端末へ1通送って結果を返す', () => {
+    const g = loadPush();
+    expect(g.post(payload({ push: { token: TOKEN, on: true, test: true } }))).toEqual({ ok: true, push: 'sent' });
+    const m = g.p.sends();
+    expect(m).toHaveLength(1);
+    expect(m[0].token).toBe(TOKEN);
+    expect(m[0].webpush.notification.title).toBe('通知のテスト');
+    expect(g.p.fetched[1].url).toBe('https://fcm.googleapis.com/v1/projects/kaimono-12345/messages:send');
+    expect(g.p.fetched[1].opt.headers.Authorization).toBe('Bearer ya29.x');
+  });
+
+  it('鍵が無い・入れないときは setup / auth を返す（保存は成功のまま）', () => {
+    const g = loadPush({ tokenOk: false });
+    expect(g.post(payload({ push: { token: TOKEN, on: true, test: true } }))).toEqual({ ok: true, push: 'auth' });
+    g.props.delete('FCM_SERVICE_ACCOUNT');
+    expect(g.post(payload({ savedAt: '2026-12-10T14:00:00.000Z', push: { token: TOKEN, on: true, test: true } }))).toEqual({ ok: true, push: 'setup' });
+    expect(g.ctx.setupPush()).toContain('FCM_SERVICE_ACCOUNT');
+  });
+
+  it('朝は今日と過ぎたもの、夜は明日のものだけ。済み・期日なしは入れない', () => {
+    const g = loadPush();
+    const rows = [
+      { text: 'ゴミ出し', due: '2026-12-11', status: '未完了' },
+      { text: '年賀状', due: '2026-12-10', status: '未完了' },
+      { text: '済んだ', due: '2026-12-11', status: '済み' },
+      { text: '歯医者', due: '2026-12-12', status: '未完了' },
+      { text: '期日なし', due: '', status: '未完了' },
+    ];
+    expect(g.ctx.dueMessage_(rows, '2026-12-11', '2026-12-12', 'morning')).toEqual({ title: '今日が期日のやること 1件', body: 'ゴミ出し\n期日を過ぎたもの: 年賀状' });
+    expect(g.ctx.dueMessage_(rows, '2026-12-11', '2026-12-12', 'evening')).toEqual({ title: '明日が期日のやること 1件', body: '歯医者' });
+    expect(g.ctx.dueMessage_(rows.slice(2), '2026-12-11', '2026-12-13', 'evening')).toBeNull();
+    const many = ['a', 'b', 'c', 'd', 'e'].map((t) => ({ text: t, due: '2026-12-12', status: '未完了' }));
+    expect(g.ctx.dueMessage_(many, '2026-12-11', '2026-12-12', 'evening').body).toBe('a、b、c ほか2件');
+  });
+
+  it('pushDue はシートを読んで全部の端末へ送り、使えない番号は外す', () => {
+    const g = loadPush({ fcmCodes: [200, 404] });
+    const other = 'other_' + 'b'.repeat(150);
+    g.props.set('PUSH_TOKENS', JSON.stringify([{ t: TOKEN }, { t: other }]));
+    g.post(payload({ todos: [todo({ id: 'a', text: '年賀状', due: '2026-12-10' })] }));
+    g.ctx.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [Date.parse('2026-12-10T22:30:00Z')])); } static now() { return Date.parse('2026-12-10T22:30:00Z'); } };
+    vmRun(g.ctx, 'var __r = pushDue();');
+    expect(g.ctx.__r).toEqual({ sent: 1, failed: 1, error: null });
+    expect(g.p.sends().map((m) => m.webpush.notification.title)).toEqual(['期日を過ぎたやること 1件', '期日を過ぎたやること 1件']);
+    expect(JSON.parse(g.props.get('PUSH_TOKENS')).map((x) => x.t)).toEqual([TOKEN]);
+  });
+
+  it('setupPush は朝7時と夜20時（東京）の仕掛けを作り直し、stopPush で外す', () => {
+    const g = loadPush();
+    expect(g.ctx.setupPush()).toContain('kaimono-12345');
+    g.ctx.setupPush();
+    expect(g.p.triggers.map((t) => [t.fn, t.hour, t.tz])).toEqual([['pushDue', 7, 'Asia/Tokyo'], ['pushDue', 20, 'Asia/Tokyo']]);
+    g.ctx.stopPush();
+    expect(g.p.triggers).toHaveLength(0);
+  });
+});
+
+function vmRun(ctx, src) {
+  vm.runInContext(src, ctx);
+}
